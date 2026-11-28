@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { loadResource } from "../../lib/api";
 import {
   AGENT_MODES,
   type AgentMode,
   type AgentSettings as Settings,
   agent,
 } from "../../lib/agentStream";
+import { loadResource } from "../../lib/api";
 import { Tip } from "../../ui";
 import { type ScreenProps, useLoad } from "../workspace/shared";
+import { AgentSkills } from "./AgentSkills";
 import { Markdown } from "./Markdown";
 
 /** What turning Vicino on sends to the model, shown wherever the owner can turn it on. */
@@ -45,7 +46,7 @@ export function AgentSettings(p: ScreenProps) {
     p.dirty(true);
   };
   return (
-    <section aria-labelledby="agent-settings-heading">
+    <section className="agent-section" aria-labelledby="agent-settings-heading">
       <h2 className="h2" id="agent-settings-heading">
         Agent
       </h2>
@@ -167,6 +168,7 @@ export function AgentSettings(p: ScreenProps) {
           </fieldset>
         </form>
       )}
+      <AgentSkills {...p} />
     </section>
   );
 }

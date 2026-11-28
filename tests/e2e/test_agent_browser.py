@@ -592,6 +592,24 @@ def test_agent_journey(tmp_path):
         assert "Read only" in last_reply()
         assert waiting() == before
 
+        # Skills (TDD 26): the owner writes one in Settings › Agent; Vicino sees
+        # its name and loads it when asked. Loading reads, so Read only allows it.
+        go("Settings")
+        button("New skill")
+        until("!!document.querySelector('.skill-dlg[open]')")
+        browser("fill", ".skill-dlg input[maxlength='60']", "Month-end close")
+        browser("fill", ".skill-dlg input[maxlength='300']", "When I close the month")
+        browser("fill", ".skill-dlg textarea", "1. Sync every source.\n2. Review.")
+        button("Save skill")
+        until(
+            "/Month-end close/.test(document.querySelector('.skill-list')?.textContent)"
+        )
+        button("New conversation", ".agent")
+        ask("Run my month-end close")
+        assert "Following your skill Month-end close" in last_reply()
+        assert "Sync every source" in last_reply()
+        go("Transactions inbox")
+
         # Full screen on a desktop lists History in a sidebar, newest first:
         # open an older conversation, archive another, and leave full screen,
         # where the narrow panel has the History button again.

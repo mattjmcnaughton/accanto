@@ -3,6 +3,7 @@
  * Everything here is same-origin with the browser session; nothing is stored in the browser.
  */
 import { ApiError, type BrowserSession, type UUID, fetchJson } from "./api";
+import type { WriteSpec } from "./monthly";
 
 export type AgentMode = "read_only" | "ask_first" | "apply_directly";
 /** One name per Agent mode; the server enforces each. */
@@ -28,6 +29,16 @@ export interface AgentSettings {
   provider: string;
   retention_days: number;
 }
+/** A named set of instructions Vicino loads when a request matches `description`. */
+export interface AgentSkill {
+  id: UUID;
+  name: string;
+  description: string;
+  instructions: string;
+  enabled: boolean;
+  revision: number;
+}
+export type SkillInput = Pick<AgentSkill, "name" | "description" | "instructions" | "enabled">;
 export interface PendingChange {
   id: UUID;
   tool: string;
@@ -108,6 +119,28 @@ const csrf = (session: BrowserSession) => ({ "X-CSRF-Token": session.csrf_token 
 export const agent = {
   settingsPath: (entityId: UUID) => `${root(entityId)}/settings`,
   settings: (entityId: UUID) => fetchJson<AgentSettings>(`${root(entityId)}/settings`),
+  skillsPath: (entityId: UUID) => `${root(entityId)}/skills`,
+  createSkill: (entityId: UUID, body: SkillInput): WriteSpec<AgentSkill> => ({
+    method: "POST",
+    path: `${root(entityId)}/skills`,
+    body,
+  }),
+  editSkill: (entityId: UUID, skill: AgentSkill, body: SkillInput): WriteSpec<AgentSkill> => ({
+    method: "PUT",
+    path: `${root(entityId)}/skills/${encodeURIComponent(skill.id)}`,
+    body: {
+      name: body.name,
+      description: body.description,
+      instructions: body.instructions,
+      enabled: body.enabled,
+      expected_revision: skill.revision,
+    },
+  }),
+  deleteSkill: (entityId: UUID, skill: AgentSkill): WriteSpec<{ id: UUID }> => ({
+    method: "DELETE",
+    path: `${root(entityId)}/skills/${encodeURIComponent(skill.id)}`,
+    body: { expected_revision: skill.revision },
+  }),
   conversations: (entityId: UUID) =>
     fetchJson<ConversationSummary[]>(`${root(entityId)}/conversations`),
   conversation: (entityId: UUID, id: UUID) =>

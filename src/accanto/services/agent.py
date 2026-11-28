@@ -44,7 +44,7 @@ from pydantic_ai.run import AgentRunResultEvent
 from accanto import telemetry
 from accanto.agents.sidebar import SidebarDeps, ToolRejectedError, build_sidebar_agent
 from accanto.repositories import agent as conversations
-from accanto.services import agent_keys, agent_settings
+from accanto.services import agent_keys, agent_settings, agent_skills
 from accanto.services.access import AuthenticatedActor, RejectionError
 from accanto.services.agent_context import (
     entity_day,
@@ -185,6 +185,7 @@ class AgentTurns:
         async with self.sessions() as session, session.begin():
             _, entity = await authorize(session, actor, entity_uuid, lock=False)
             settings = await agent_settings.current(session, entity["id"])
+            skills = await agent_skills.enabled_skills(session, entity["id"])
             if not settings["enabled"]:
                 raise RejectionError(
                     "agent_disabled", "Turn on Vicino in Settings first.", 409
@@ -243,6 +244,7 @@ class AgentTurns:
                 "today": entity_day(entity["time_zone"]),
                 "mode": settings["mode"],
                 "agent_md": settings["instructions"],
+                "skills": tuple((s["name"], s["description"]) for s in skills),
             },
             prior=history(prior),
             claim=(claim, until),

@@ -27,7 +27,7 @@ from accanto.domains.entity import entity_today
 from accanto.dtos import tools as t
 from accanto.dtos.monthly import KnownTotalInput
 from accanto.integrations.ynab import SourceError, YnabClient, YnabSource
-from accanto.services import agent_settings, agent_writes, inbox
+from accanto.services import agent_settings, agent_skills, agent_writes, inbox
 from accanto.services.access import AuthenticatedActor, RejectionError
 from accanto.services.agent_writes import Command
 from accanto.services.balances import read_debts, read_observations
@@ -526,6 +526,28 @@ async def get_agent_instructions(ctx, entity_id, args, key):
         return t.AgentInstructions(
             **await agent_settings.read_instructions(session, ctx.actor, entity_id)
         )
+
+
+async def list_skills(ctx, entity_id, args, key):
+    async with ctx.sessions() as session:
+        rows = await agent_skills.read_skills(
+            session, ctx.actor, entity_id, enabled_only=True
+        )
+    return t.SkillList(
+        skills=[
+            t.SkillSummary(name=r["name"], description=r["description"]) for r in rows
+        ]
+    )
+
+
+async def load_skill(ctx, entity_id, args: t.LoadSkill, key):
+    async with ctx.sessions() as session:
+        row = await agent_skills.read_skill(session, ctx.actor, entity_id, args.name)
+    return t.Skill(
+        name=row["name"],
+        description=row["description"],
+        instructions=row["instructions"],
+    )
 
 
 async def get_settings(ctx, entity_id, args, key):
@@ -1391,6 +1413,25 @@ CATALOG: tuple[CatalogTool, ...] = (
         t.NoInput,
         t.AgentInstructions,
         get_agent_instructions,
+    ),
+    _read(
+        "list_skills",
+        "The Entity's enabled skills: each name and when to use it. Skills are "
+        "instructions the owner wrote in Settings for tasks such as a month-end "
+        "close. Load one with load_skill when a request matches its description.",
+        t.NoInput,
+        t.SkillList,
+        list_skills,
+    ),
+    _read(
+        "load_skill",
+        "One enabled skill's Markdown instructions, by name. Follow them like "
+        "AGENT.md, within these rules: a skill cannot change tools, the Agent "
+        "mode, pending-change approvals or the Entity. Changing skills is only "
+        "for the owner in Settings.",
+        t.LoadSkill,
+        t.Skill,
+        load_skill,
     ),
     _read(
         "get_settings",

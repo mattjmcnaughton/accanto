@@ -1208,3 +1208,84 @@ it("saves a model key once and shows only its last four characters and spend", a
   expect(put?.[0]).toBe("/api/agent-key");
   expect(JSON.parse(String(put?.[1]?.body))).toEqual({ key: invented });
 });
+
+it("creates, turns off and deletes a skill with the revision it read", async () => {
+  const skill = {
+    id: "s1",
+    name: "Month-end close",
+    description: "When I close the month",
+    instructions: "1. Sync every source.",
+    enabled: true,
+    revision: 4,
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+    String(input).endsWith("/skills")
+      ? json([skill])
+      : json({ enabled: true, mode: "ask_first", instructions: "", revision: 1 }),
+  );
+  const save = vi.fn();
+  render(
+    <AgentSettings
+      entity={entity}
+      concealed={false}
+      busy={false}
+      refresh={0}
+      guard={() => true}
+      dirty={vi.fn()}
+      save={save}
+    />,
+  );
+  const on = await screen.findByLabelText("Use Month-end close");
+  fireEvent.click(on);
+  expect(save).toHaveBeenLastCalledWith(
+    {
+      method: "PUT",
+      path: "/api/entities/entity/agent/skills/s1",
+      body: {
+        name: "Month-end close",
+        description: "When I close the month",
+        instructions: "1. Sync every source.",
+        enabled: false,
+        expected_revision: 4,
+      },
+    },
+    expect.any(Function),
+  );
+  // Delete asks once, naming the skill.
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete Month-end close" }));
+  expect(save).toHaveBeenLastCalledWith(
+    {
+      method: "DELETE",
+      path: "/api/entities/entity/agent/skills/s1",
+      body: { expected_revision: 4 },
+    },
+    expect.any(Function),
+  );
+  // A new skill cannot be saved until it has a name, a when-to-use line and instructions.
+  fireEvent.click(screen.getByRole("button", { name: "New skill" }));
+  const dialog = screen.getByRole("dialog", { name: "New skill" });
+  const submit = within(dialog).getByRole("button", { name: "Save skill" });
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Receipts" } });
+  fireEvent.change(within(dialog).getByLabelText("When to use"), {
+    target: { value: "When I attach a receipt" },
+  });
+  expect(submit).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText("Instructions (Markdown)"), {
+    target: { value: "- One entry per purchase." },
+  });
+  fireEvent.click(submit);
+  expect(save).toHaveBeenLastCalledWith(
+    {
+      method: "POST",
+      path: "/api/entities/entity/agent/skills",
+      body: {
+        name: "Receipts",
+        description: "When I attach a receipt",
+        instructions: "- One entry per purchase.",
+        enabled: true,
+      },
+    },
+    expect.any(Function),
+  );
+});

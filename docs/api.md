@@ -1122,6 +1122,26 @@ the text when applied; an applied draft based on an older revision is
 | --- | --- | --- |
 | GET | `/agent/instructions` | `{instructions, revision}`; `revision` is 0 before anything was saved |
 
+## Agent skills
+
+Named instructions an agent loads when a request matches them
+([TDD 26](tdds/26-agent-skills.md)), per Entity. Reading is open to any caller
+with Entity access, including API keys; creating, editing and deleting is
+browser-session only (`403` for API keys), so no agent writes its own
+instructions. Names are unique per Entity ignoring case (`409 skill_exists`).
+Edits and deletes take `expected_revision` (`409 stale_revision`). The catalog
+adds two reads: `list_skills` (enabled skills' `name` and `description`) and
+`load_skill` (`{name}` → `{name, description, instructions}`;
+`404 skill_not_found` when no enabled skill has that name). A skill cannot
+widen the catalog, Agent mode or Entity.
+
+| Method | Suffix | Body / result |
+| --- | --- | --- |
+| GET | `/agent/skills` | Every skill, by name: `id`, `name`, `description`, `instructions`, `enabled`, `revision` |
+| POST | `/agent/skills` | `{name (1-60), description (1-300), instructions (Markdown, 1-20,000), enabled}` → the skill |
+| PUT | `/agent/skills/{skill_id}` | The same plus `expected_revision` → the skill, revision + 1 |
+| DELETE | `/agent/skills/{skill_id}` | `{expected_revision}` → `{id, deleted: true}` |
+
 ## Agent conversations
 
 Browser session only, like every `/agent` route: API keys are refused. Each User

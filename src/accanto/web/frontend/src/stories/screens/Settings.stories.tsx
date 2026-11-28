@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { Settings } from "../../features/settings/Settings";
-import { data, screenArgs, stateStory } from "../mocks/api";
+import { data, mockApi, screenArgs, stateStory } from "../mocks/api";
 
 const meta = {
   title: "Screens/Settings",
@@ -23,3 +23,17 @@ export const Loading: Story = stateStory("loading");
 export const Failed: Story = stateStory("failed");
 /** A User the operator listed for Report bug sees their reports below API keys. */
 export const WithBugReports: Story = { args: { reportBug: true } };
+/** Settings › Agent with Vicino on and two skills, one turned off. */
+export const AgentSection: Story = {
+  args: { at: "agent-settings-heading" },
+  parameters: {
+    msw: mockApi("loaded", {
+      agentSettings: {
+        ...data.agentSettings,
+        enabled: true,
+        revision: 3,
+        instructions: "- Sample Warehouse Club is groceries unless over $300.",
+      },
+    }),
+  },
+};

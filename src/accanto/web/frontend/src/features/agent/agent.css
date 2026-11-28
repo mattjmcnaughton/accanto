@@ -706,3 +706,37 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* Skills (Settings › Agent). */
+.skill-h {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.skill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.skill-name {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 500;
+}
+.skill-on {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+.skill-fields {
+  display: grid;
+  gap: 12px;
+}
+.skill-fields .input {
+  width: 100%;
+}
+.agent-section > .card + .card {
+  margin-top: 12px;
+}
