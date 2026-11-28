@@ -250,6 +250,12 @@ export function PlanWorksheet({
   const valid = validName && lines.every((l) => cents(l.amount) !== null && l.name.trim());
   const stored = snapshot ?? (!dirty && !edit ? revision : null);
   const amounts = stored ? storedGroups(stored) : lineGroups(preview);
+  // Hidden until there is income to take 10% of.
+  const tithe = stored
+    ? storedCents(stored.tithe_target)
+    : amounts.income === null
+      ? null
+      : even(amounts.income, 10);
   const groupTotal = (group: Group) => amounts[group];
   const band = allocationBand(amounts, stats.unassigned);
   // Estimates are informational: they need not add up to guilt-free spending.
@@ -1201,19 +1207,12 @@ export function PlanWorksheet({
               </tbody>
             </table>
             <div className="plan-foot">
-              <span>
-                Tithe target{" "}
-                <b>
-                  {money(
-                    stored
-                      ? storedCents(stored.tithe_target)
-                      : amounts.income === null
-                        ? null
-                        : even(amounts.income, 10),
-                  )}
-                </b>{" "}
-                <span className="muted">10% of net income</span>
-              </span>
+              {tithe !== 0 && (
+                <span>
+                  Tithe target <b>{money(tithe)}</b>{" "}
+                  <span className="muted">10% of net income</span>
+                </span>
+              )}
               <button type="button" className="btn sm quiet" onClick={() => setModal("help")}>
                 Keyboard shortcuts <span className="kbd">?</span>
               </button>

@@ -2107,78 +2107,81 @@ export function Inbox(
           </section>
         </div>
       )}
-      <footer className="ix-foot">
-        {(flow && !picker
-          ? passOver
-            ? [
-                ...(flow.later.length ? [[["l"], "Go through later"]] : []),
-                [["z"], "Undo"],
-                [["Esc"], "Back to the inbox"],
-              ]
-            : flow.editing
+      {/* Keys only help with something to act on. */}
+      {all.length > 0 && (
+        <footer className="ix-foot">
+          {(flow && !picker
+            ? passOver
               ? [
-                  [["1–6"], "Category"],
-                  [["a", "f", "t", "r"], "Pickers"],
-                  [["Enter"], "Record and continue"],
-                  [["s"], "Ignore"],
-                  [["Esc"], "Back to flow"],
-                ]
-              : [
-                  [["Enter"], "Accept"],
-                  [["l", "→"], "Later"],
-                  [["s"], "Ignore"],
-                  [["e"], "Edit"],
-                  [["c"], "Note"],
+                  ...(flow.later.length ? [[["l"], "Go through later"]] : []),
                   [["z"], "Undo"],
-                  [["Esc"], "Leave flow"],
+                  [["Esc"], "Back to the inbox"],
                 ]
-          : picker
-            ? [
-                [["↑", "↓"], "Move"],
-                [[], "Type to filter"],
-                [["Enter"], "Choose"],
-                [["Esc"], "Cancel"],
-              ]
-            : chosen.length
+              : flow.editing
+                ? [
+                    [["1–6"], "Category"],
+                    [["a", "f", "t", "r"], "Pickers"],
+                    [["Enter"], "Record and continue"],
+                    [["s"], "Ignore"],
+                    [["Esc"], "Back to flow"],
+                  ]
+                : [
+                    [["Enter"], "Accept"],
+                    [["l", "→"], "Later"],
+                    [["s"], "Ignore"],
+                    [["e"], "Edit"],
+                    [["c"], "Note"],
+                    [["z"], "Undo"],
+                    [["Esc"], "Leave flow"],
+                  ]
+            : picker
               ? [
-                  [["j", "k"], "Move"],
-                  [["x"], "Select"],
-                  [["X"], "Select all"],
-                  [["1–6"], "Category for all"],
-                  [["a", "f", "t"], "Pickers for all"],
-                  [["c"], "Note for all"],
-                  [["Enter"], `Record ${chosen.length}`],
-                  [["s"], `Ignore ${chosen.length}`],
-                  [["z"], "Undo"],
-                  [["Esc"], "Clear selection"],
+                  [["↑", "↓"], "Move"],
+                  [[], "Type to filter"],
+                  [["Enter"], "Choose"],
+                  [["Esc"], "Cancel"],
                 ]
-              : [
-                  [["j", "k"], "Move"],
-                  [["Enter"], "Accept"],
-                  [["1–6"], "Category"],
-                  [["a"], "Assignment"],
-                  [["f"], "Funding origin"],
-                  [["r"], "Refund"],
-                  [["t"], "Tags"],
-                  [["c"], "Note"],
-                  [["s"], "Ignore"],
-                  [["x"], "Select"],
-                  [["z"], "Undo"],
-                  [["v"], "View"],
-                  [["p"], "Proposals"],
-                  [["F"], "Flow"],
-                  [["/"], "Search"],
-                  [["?"], "Help"],
-                ]
-        ).map(([k, label]) => (
-          <span key={String(label)}>
-            {(k as string[]).map((x) => (
-              <Key key={x} k={x} />
-            ))}{" "}
-            {label as string}
-          </span>
-        ))}
-      </footer>
+              : chosen.length
+                ? [
+                    [["j", "k"], "Move"],
+                    [["x"], "Select"],
+                    [["X"], "Select all"],
+                    [["1–6"], "Category for all"],
+                    [["a", "f", "t"], "Pickers for all"],
+                    [["c"], "Note for all"],
+                    [["Enter"], `Record ${chosen.length}`],
+                    [["s"], `Ignore ${chosen.length}`],
+                    [["z"], "Undo"],
+                    [["Esc"], "Clear selection"],
+                  ]
+                : [
+                    [["j", "k"], "Move"],
+                    [["Enter"], "Accept"],
+                    [["1–6"], "Category"],
+                    [["a"], "Assignment"],
+                    [["f"], "Funding origin"],
+                    [["r"], "Refund"],
+                    [["t"], "Tags"],
+                    [["c"], "Note"],
+                    [["s"], "Ignore"],
+                    [["x"], "Select"],
+                    [["z"], "Undo"],
+                    [["v"], "View"],
+                    [["p"], "Proposals"],
+                    [["F"], "Flow"],
+                    [["/"], "Search"],
+                    [["?"], "Help"],
+                  ]
+          ).map(([k, label]) => (
+            <span key={String(label)}>
+              {(k as string[]).map((x) => (
+                <Key key={x} k={x} />
+              ))}{" "}
+              {label as string}
+            </span>
+          ))}
+        </footer>
+      )}
       {toast && (
         <output className={`ix-toast${toast.tone ? ` ${toast.tone}` : ""}`}>
           <span>{toast.text}</span>

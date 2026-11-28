@@ -445,6 +445,12 @@
   font-size: 12.5px;
   color: var(--ink2);
 }
+/* Touch screens have no keys to press. */
+@media (hover: none) and (pointer: coarse) {
+  .ix-foot {
+    display: none;
+  }
+}
 .ix-foot > span {
   display: inline-flex;
   gap: 4px;
