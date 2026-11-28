@@ -98,6 +98,96 @@ const hostile = {
   onload: "alert(1)",
 };
 
+// Two what-ifs on one chart, as show_chart builds them from stated growth scenarios.
+const scenarios = {
+  version: 1,
+  kind: "line",
+  title: "Investing 500 or 1,000 a month",
+  unit: "Projected balance",
+  source: "project (growth) for each scenario's assumptions",
+  points: [
+    "Year 1",
+    "Year 2",
+    "Year 3",
+    "Year 4",
+    "Year 5",
+    "Year 6",
+    "Year 7",
+    "Year 8",
+    "Year 9",
+    "Year 10",
+    "Year 11",
+    "Year 12",
+    "Year 13",
+    "Year 14",
+    "Year 15",
+    "Year 16",
+    "Year 17",
+    "Year 18",
+    "Year 19",
+    "Year 20",
+  ],
+  series: [
+    {
+      key: "scenario_1",
+      name: "500 a month",
+      color: "invest",
+      line: "solid",
+      values: [
+        "11386.29",
+        "18091.89",
+        "25132.78",
+        "32525.70",
+        "40288.28",
+        "48438.98",
+        "56997.22",
+        "65983.37",
+        "75418.82",
+        "85326.05",
+        "95728.65",
+        "106651.37",
+        "118120.22",
+        "130162.52",
+        "142806.94",
+        "156083.57",
+        "170024.04",
+        "184661.53",
+        "200030.90",
+        "216168.73",
+      ],
+    },
+    {
+      key: "scenario_2",
+      name: "1,000 a month",
+      color: "save",
+      line: "dashed",
+      values: [
+        "17522.58",
+        "30671.28",
+        "44477.43",
+        "58973.87",
+        "74195.15",
+        "90177.48",
+        "106958.93",
+        "124579.46",
+        "143081.01",
+        "162507.63",
+        "182905.59",
+        "204323.45",
+        "226812.20",
+        "250425.39",
+        "275219.24",
+        "301252.77",
+        "328587.99",
+        "357289.97",
+        "387427.04",
+        "419070.97",
+      ],
+    },
+  ],
+  marker: null,
+};
+
 function Reply({ intro, spec }: { intro: string; spec: unknown }) {
   return (
     <div className="agent-msg reply" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -149,4 +239,12 @@ export const FireProjection: Story = {
 /** A spec with markup, a CSS color and an unknown field: rejected, nothing is drawn. */
 export const HostileSpecRejected: Story = {
   args: { intro: "A reply whose chart spec is hostile.", spec: hostile },
+};
+
+/** Two what-ifs compared on one chart: a line and a key for each scenario. */
+export const ScenariosCompared: Story = {
+  args: {
+    intro: "Doubling the monthly amount roughly doubles the balance after 20 years.",
+    spec: scenarios,
+  },
 };

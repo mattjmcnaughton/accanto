@@ -2086,6 +2086,11 @@ class Chart(Output):
         return self
 
 
+class GrowthScenario(Input):
+    name: ChartName = Field(description="What sets it apart, e.g. '500 a month'.")
+    growth: GrowthProjection
+
+
 class ChartInput(Input):
     source: ChartSource = Field(
         description="spending_by_month: recorded totals per category per month "
@@ -2093,7 +2098,8 @@ class ChartInput(Input):
         "planned and recorded amounts per month from each month's Review "
         "(start, end, category; at most 12 months). projection: the Entity's own "
         "Projection of investments, net worth and FIRE target by year (years, "
-        "dollars). growth: growth from assumptions you state (growth)."
+        "dollars). growth: growth from assumptions you state (growth), or two "
+        "to four scenarios compared on one chart (scenarios)."
     )
     title: str = Field(min_length=1, max_length=80, description="A short caption.")
     start: FirstDay | None = None
@@ -2105,6 +2111,14 @@ class ChartInput(Input):
     years: int = Field(default=20, ge=1, le=50)
     dollars: Literal["today", "future"] = "today"
     growth: GrowthProjection | None = None
+    scenarios: Annotated[list[GrowthScenario], Field(min_length=2, max_length=4)] | (
+        None
+    ) = Field(
+        default=None,
+        description="growth: instead of growth, scenarios that differ in "
+        "contribution, return or start, each balance drawn as its own line. Give "
+        "them the same months so the lines cover the same years.",
+    )
 
     @model_validator(mode="after")
     def needs(self):
@@ -2120,6 +2134,12 @@ class ChartInput(Input):
                 raise ValueError(f"{self.source} covers at most {limit} months.")
         if self.source == "plan_vs_recorded" and self.category is None:
             raise ValueError("plan_vs_recorded needs a category.")
-        if self.source == "growth" and self.growth is None:
-            raise ValueError("growth needs the growth assumptions.")
+        if self.source == "growth" and (self.growth is None) == (
+            self.scenarios is None
+        ):
+            raise ValueError("growth needs the growth assumptions or scenarios.")
+        if self.scenarios and len({s.name for s in self.scenarios}) < len(
+            self.scenarios
+        ):
+            raise ValueError("Scenario names must be unique.")
         return self

@@ -12,7 +12,9 @@ Behaviors, keyed on the owner's message (case-insensitive):
 - "receipt" or an attached image: save one save_activity entry dated by the
                 YYYY-MM-DD in the message (drafted or recorded per the Agent
                 mode), or ask for the date if there is none.
-- "chart"       show_chart: the Entity's Projection with "projection", one
+- "chart"       show_chart: two growth scenarios on one chart with "compare"
+                (100.00 and 200.00 a month for 24 months at 0%), the Entity's
+                Projection with "projection", one
                 category's plan vs recorded with "plan", otherwise spending by
                 category, over the six months ending at the month named or in
                 view; then describe it.
@@ -496,7 +498,29 @@ def _next_step(messages: Sequence[ModelMessage], info: AgentInfo):
             end = _month(text, info)
             index = end.year * 12 + end.month - 6
             start = date(index // 12, index % 12 + 1, 1)
-            if "projection" in lowered:
+            if "compare" in lowered:
+                args = {
+                    "source": "growth",
+                    "title": "Saving 100 or 200 a month",
+                    "scenarios": [
+                        {
+                            "name": name,
+                            "growth": {
+                                "operation": "growth",
+                                "start": "0.00",
+                                "monthly_contribution": monthly,
+                                "months": 24,
+                                "annual_return_percent": "0",
+                                "basis": "real",
+                            },
+                        }
+                        for name, monthly in (
+                            ("100 a month", "100.00"),
+                            ("200 a month", "200.00"),
+                        )
+                    ],
+                }
+            elif "projection" in lowered:
                 args = {"source": "projection", "title": "Net worth and FIRE"}
             elif "plan" in lowered:
                 args = {

@@ -1189,8 +1189,9 @@ affected.
 A message carries `charts`: the reply charts its turn showed (`[]` for none).
 While a turn runs, each one also arrives as a `chart` frame. The agent's
 `show_chart` tool builds a chart on the server from a read (`spending_by_month`,
-`plan_vs_recorded`, `projection`) or a growth projection; the model picks only
-the source, range and caption. A chart is a closed shape: `version` 1, `kind`
+`plan_vs_recorded`, `projection`) or a growth projection, or compares two to
+four growth `scenarios` on one chart, one line each, with a gap where a shorter
+one has ended; the model picks only the source, range and caption. A chart is a closed shape: `version` 1, `kind`
 `line` or `bars`, `title`, `unit`, `source`, `points` (up to 240 labels), up to
 8 `series` (`key`, `name`, `color` as a palette name, `line`, and `values` as
 decimal strings, `null` when unknown) and an optional `marker` point. A reply

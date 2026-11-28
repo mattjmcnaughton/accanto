@@ -4,10 +4,23 @@ The server builds every chart, but the shape is still the boundary the stored
 reply and the client rely on, so hostile or malformed specs must not validate.
 """
 
+import asyncio
+
 import pytest
 from pydantic import ValidationError
 
 from accanto.dtos import tools as t
+from accanto.services.tools import show_chart
+
+FLAT = {
+    "operation": "growth",
+    "start": "0.00",
+    "monthly_contribution": "100.00",
+    "months": 24,
+    "annual_return_percent": "0",
+    "basis": "real",
+}
+SCENARIO = {"name": "100 a month", "growth": FLAT}
 
 GOOD = {
     "kind": "line",
@@ -105,6 +118,12 @@ def test_hostile_or_malformed_charts_are_rejected(change):
         ),
         ({"source": "growth"}, "needs the growth"),
         (
+            {"source": "growth", "growth": FLAT, "scenarios": [SCENARIO] * 2},
+            "needs the growth",
+        ),
+        ({"source": "growth", "scenarios": [SCENARIO]}, "at least 2"),
+        ({"source": "growth", "scenarios": [SCENARIO] * 2}, "names must be unique"),
+        (
             {"source": "spending_by_month", "start": "2026-01-15", "end": "2026-03-01"},
             "first calendar day",
         ),
@@ -116,3 +135,36 @@ def test_chart_arguments_are_bounded(arguments, message):
         return
     with pytest.raises(ValidationError, match=message):
         t.ChartInput.model_validate({"title": "Synthetic", **arguments})
+
+
+def test_scenarios_share_years_and_a_shorter_one_ends_in_a_gap():
+    # 300.00 a month at 0% reaches the shared 3,000.00 target in month 10, so
+    # it stops in year 1; 100.00 a month runs its 24 months. Year 2 of the
+    # shorter run is unknown, never repeated or zero.
+    arguments = t.ChartInput.model_validate(
+        {
+            "source": "growth",
+            "title": "Synthetic what-ifs",
+            "scenarios": [
+                {"name": "100 a month", "growth": {**FLAT, "target": "3000"}},
+                {
+                    "name": "300 a month",
+                    "growth": {
+                        **FLAT,
+                        "monthly_contribution": "300.00",
+                        "months": None,
+                        "target": "3000.00",
+                    },
+                },
+            ],
+        }
+    )
+
+    chart = asyncio.run(show_chart(None, None, arguments, None))
+
+    assert chart.points == ["Year 1", "Year 2"]
+    assert [(s.name, s.values) for s in chart.series] == [
+        ("100 a month", ["1200.00", "2400.00"]),
+        ("300 a month", ["3000.00", None]),
+        ("Target", ["3000.00", "3000.00"]),
+    ]

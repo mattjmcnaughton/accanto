@@ -589,6 +589,15 @@ def test_agent_journey(tmp_path):
         browser("reload")
         button("Vicino")
         until("!!document.querySelector('.agent-msg.reply .agent-chart .chart-plot')")
+        # Two what-ifs on one chart: one card with a line and a key for each.
+        charts = int(value("document.querySelectorAll('.agent-chart').length"))
+        ask("Compare saving rates in a chart")
+        until(f"document.querySelectorAll('.agent-chart').length === {charts + 1}")
+        chips = value(
+            "[...[...document.querySelectorAll('.agent-chart')].at(-1)"
+            ".querySelectorAll('.agent-chart-chip')].map(c => c.textContent).join('|')"
+        )
+        assert chips == "100 a month|200 a month"
 
         def choose_mode(mode, label):
             go("Settings")
