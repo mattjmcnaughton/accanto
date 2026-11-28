@@ -56,7 +56,6 @@ function serve(write: (path: string) => Promise<Response> = () => new Promise(()
           revision: 1,
           provider: "stub",
           retention_days: 30,
-          daily_message_cap: 200,
         }),
       );
     return new Response("[]");

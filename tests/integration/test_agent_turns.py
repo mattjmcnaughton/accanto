@@ -83,7 +83,6 @@ async def scenario():
             "browser_origin": "http://test",
             "browser_csrf_secret": SecretStr("synthetic-turn-csrf-secret-long-enough"),
             "agent_model": "stub",
-            "agent_daily_message_cap": 8,
         }
     )
     app = create_app()
@@ -387,12 +386,7 @@ async def scenario():
             == 2
         )
 
-        # Daily cap of 8 owner messages (stored turns: 7 so far; failed and
-        # refused turns store nothing). One more fits, then 429.
         assert (await send("Hi")).status_code == 200
-        capped = await send("One more")
-        assert capped.status_code == 429
-        assert capped.json()["detail"]["code"] == "daily_cap_reached"
 
         cleared = await client.delete(
             prefix + "/agent/conversation", headers=write_headers

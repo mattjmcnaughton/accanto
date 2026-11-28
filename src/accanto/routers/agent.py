@@ -61,7 +61,6 @@ async def get_settings(
         **await agent_settings.read_settings(session, actor, entity_id),
         "provider": provider_label(config),
         "retention_days": config.agent_retention_days,
-        "daily_message_cap": config.agent_daily_message_cap,
     }
 
 

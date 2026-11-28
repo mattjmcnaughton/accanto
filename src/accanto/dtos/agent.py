@@ -3,7 +3,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 
 from accanto.dtos.monthly import Input
 
@@ -33,3 +33,9 @@ class ApplyAllInput(Input):
 
 class DismissInput(Input):
     expected_revision: int = Field(ge=1)
+
+
+class ModelKeyInput(Input):
+    # SecretStr keeps it out of reprs. No length constraint here: FastAPI's 422
+    # echoes the rejected input, so services.agent_keys checks it instead.
+    key: SecretStr

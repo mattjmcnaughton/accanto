@@ -1144,6 +1144,27 @@ concurrent reply limit, `429 agent_busy`). A reply's hold on its conversation
 ends with the reply however it ends, and lapses after twice the reply timeout
 plus 30 seconds in any case.
 
+## Agent model key
+
+Browser session only; API keys, MCP and agents are refused. One OpenRouter key per
+User pays for that User's messages to Vicino and the proposal runs they start, in
+every Entity they share ([TDD 24](tdds/24-per-user-model-keys.md)). There is no
+operator key: without one, turns and proposal runs are refused with
+`403 model_key_required` (the stub test model needs no key). The key is never
+returned.
+
+| Method | Path | Body / result |
+| --- | --- | --- |
+| GET | `/api/agent-key` | `source` (`own`, `provisioned` or null), `hint` (last four characters), `limit_usd`, `limit_reset` |
+| PUT | `/api/agent-key` | `{"key": "sk-or-..."}`; checked with OpenRouter first: `422 model_key_invalid` or `model_key_rejected`, `502 model_key_unavailable`; `409 model_key_provisioned` while a provisioned key is set |
+| DELETE | `/api/agent-key` | Removes an own key; same view with `source: null` |
+| GET | `/api/agent-key/usage` | With a key: `usd_today`, `usd_week`, `usd_month`, `usd_total`, `limit_usd`, `remaining_usd`, `limit_reset`, read live from OpenRouter. Without: `{"source": null}` |
+
+Provisioned keys are created and revoked by the operator on the server:
+`python -m accanto.agent_keys provision <email>` ($10 a month by default; override
+with `--limit-usd N --reset daily|weekly|monthly|none`) and
+`python -m accanto.agent_keys revoke <email>` (needs `OPENROUTER_MANAGEMENT_KEY`).
+
 ## Transactions inbox and sources
 
 Read-only import from a Transaction source (YNAB first) into the Transactions

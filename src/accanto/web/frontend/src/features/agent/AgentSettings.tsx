@@ -14,7 +14,7 @@ import { Markdown } from "./Markdown";
 export function Disclosure({ id, settings }: { id: string; settings: Settings }) {
   return (
     <small id={id}>
-      {settings.provider}, up to {settings.daily_message_cap} messages a day.
+      {settings.provider}. Your messages use your own model key.
       <Tip label="What the model receives">
         Each message sends your message, any images you attach, and what the Vicino&apos;s tools
         read from this Entity, including notes, payees and names. API keys, source tokens, audit

@@ -32,6 +32,7 @@ from uuid import uuid4
 import httpx
 import pytest
 import structlog
+from cryptography.fernet import Fernet
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import SecretStr
 from pydantic_ai import models
@@ -41,6 +42,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from accanto.app import create_app
 from accanto.config import settings
 from accanto.db import get_session
+from accanto.models import agent as a
 from accanto.models import inbox as st
 from accanto.models import monthly as m
 from accanto.services.access import issue_session
@@ -410,11 +412,22 @@ async def evaluate(model: str) -> dict:
     assert URL and URL.rsplit("/", 1)[-1].endswith("_test")
     engine = create_async_engine(URL)
     sessions = async_sessionmaker(engine)
+    fernet = Fernet.generate_key().decode()
     async with sessions() as db, db.begin():
         user = await db.scalar(
             insert(m.users)
             .values(issuer="agent-eval", subject=str(uuid4()))
             .returning(m.users.c.id)
+        )
+        # The eval User's own OpenRouter key pays (TDD 24): there is no operator key.
+        assert KEY
+        await db.execute(
+            insert(a.model_keys).values(
+                user_id=user,
+                source="own",
+                ciphertext=Fernet(fernet.encode()).encrypt(KEY.encode()).decode(),
+                hint=KEY[-4:],
+            )
         )
         entity, entity_id = (
             await db.execute(
@@ -430,8 +443,7 @@ async def evaluate(model: str) -> dict:
             "browser_origin": "http://test",
             "browser_csrf_secret": SecretStr("synthetic-eval-csrf-secret-long-enough"),
             "agent_model": model,
-            "openrouter_api_key": SecretStr(KEY or ""),
-            "agent_daily_message_cap": 500,
+            "source_secret_key": SecretStr(fernet),
         }
     )
     app = create_app()

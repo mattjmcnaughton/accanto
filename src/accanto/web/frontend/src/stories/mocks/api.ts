@@ -38,6 +38,12 @@ const resources = {
     loaded: data.agentSettings,
     empty: data.agentSettings,
   },
+  modelKey: { path: "/api/agent-key", loaded: data.modelKey, empty: data.noModelKey },
+  modelKeyUsage: {
+    path: "/api/agent-key/usage",
+    loaded: data.modelKeyUsage,
+    empty: data.noModelKeyUsage,
+  },
   plans: { path: `${entity}/plans`, loaded: data.plans, empty: [] },
   activity: { path: `${entity}/activity`, loaded: data.activity, empty: [] },
   reviews: { path: `${entity}/reviews/:month`, loaded: data.reviews, empty: {} },

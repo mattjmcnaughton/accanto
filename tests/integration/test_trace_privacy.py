@@ -46,6 +46,7 @@ from accanto.services.api_keys import issue_key
 from accanto.services.browser_auth import csrf_token
 from tests.e2e.test_browser import free_port, wait_ready
 from tests.fakes import ynab_server as y
+from tests.fakes.openrouter_server import synthetic_key
 
 URL = os.environ.get("ACCANTO_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Requires isolated PostgreSQL")
@@ -150,7 +151,7 @@ async def seed(suffix):
 def server(tmp_path, telemetry_env):
     """Uvicorn plus the fake YNAB server; shutting down flushes the exporter."""
     assert URL
-    ynab_port, port = free_port(), free_port()
+    ynab_port, openrouter_port, port = free_port(), free_port(), free_port()
     origin = f"http://127.0.0.1:{port}"
     secrets = {
         "csrf": f"synthetic-csrf-secret-{uuid4().hex}",
@@ -168,12 +169,18 @@ def server(tmp_path, telemetry_env):
         BROWSER_CSRF_SECRET=secrets["csrf"],
         SOURCE_SECRET_KEY=secrets["fernet"],
         YNAB_API_URL=f"http://127.0.0.1:{ynab_port}/v1",
+        OPENROUTER_API_URL=f"http://127.0.0.1:{openrouter_port}/api/v1",
         AGENT_MODEL="stub",
         JOB_RECONCILER_INTERVAL="0.2",
     )
     log = (tmp_path / "server.log").open("w")
     ynab = subprocess.Popen(
         [sys.executable, "-m", "tests.fakes.ynab_server", "--port", str(ynab_port)],
+        cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+    )  # fmt: skip
+    openrouter = subprocess.Popen(
+        [sys.executable, "-m", "tests.fakes.openrouter_server", "--port",
+         str(openrouter_port)],
         cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
     )  # fmt: skip
     app = subprocess.Popen(
@@ -183,14 +190,15 @@ def server(tmp_path, telemetry_env):
     )  # fmt: skip
     try:
         wait_ready(origin + "/readyz", app)
-        for _ in range(100):  # any answer means the fake YNAB server is up
-            with contextlib.suppress(httpx.TransportError):
-                httpx.get(f"http://127.0.0.1:{ynab_port}/v1/plans")
-                break
-            time.sleep(0.1)
+        for fake in (f"{ynab_port}/v1/plans", f"{openrouter_port}/api/v1/key"):
+            for _ in range(100):  # any answer means the fake server is up
+                with contextlib.suppress(httpx.TransportError):
+                    httpx.get(f"http://127.0.0.1:{fake}")
+                    break
+                time.sleep(0.1)
         yield origin, secrets
     finally:
-        for process in (app, ynab):
+        for process in (app, ynab, openrouter):
             process.terminate()
             process.wait(timeout=15)
         log.close()
@@ -476,8 +484,25 @@ async def drive(origin, secrets, suffix):
             },
             headers=browser,
         )
+        # Per-user OpenRouter keys (TDD 24): a rejected key and the saved one
+        # cross outbound HTTP, the database and the model call, never telemetry.
+        own_key = synthetic_key(f"canary-{suffix}")
+        wrong_key = f"sk-or-v1-wrong-canary-{suffix}"
+        private += [own_key, wrong_key]
+        refused = await client.put(
+            "/api/agent-key", json={"key": wrong_key}, headers=browser
+        )
+        assert refused.json()["detail"]["code"] == "model_key_rejected"
+        assert wrong_key not in refused.text
+        saved_key = await client.put(
+            "/api/agent-key", json={"key": own_key}, headers=browser
+        )
+        assert saved_key.json()["source"] == "own" and own_key not in saved_key.text
+        spend = await client.get("/api/agent-key/usage", headers=cookie)
+        assert spend.json()["source"] == "key" and own_key not in spend.text
         # The inbox proposal run (TDD 12): its steps send payees and AGENT.md to
-        # the model in the background and log counts only.
+        # the model in the background and log counts only. The API key's User
+        # has their own key, so the run builds its model with it.
         started = await client.post(prefix + "/inbox/proposal-run", headers=api)
         assert started.status_code == 202, started.text
         for _ in range(100):

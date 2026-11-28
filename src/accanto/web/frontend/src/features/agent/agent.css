@@ -690,3 +690,19 @@
 .agent-md-preview {
   font-size: 13px;
 }
+
+/* Assistant model key (TDD 24): spend read from OpenRouter. */
+.model-key-spend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+}
+.model-key-spend dt {
+  font-size: 12px;
+  color: var(--ink2);
+}
+.model-key-spend dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
