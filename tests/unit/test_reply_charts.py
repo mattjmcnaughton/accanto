@@ -5,12 +5,14 @@ reply and the client rely on, so hostile or malformed specs must not validate.
 """
 
 import asyncio
+from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
+from accanto.domains import projections
 from accanto.dtos import tools as t
-from accanto.services.tools import show_chart
+from accanto.services.tools import _controlled_chart, show_chart
 
 FLAT = {
     "operation": "growth",
@@ -168,3 +170,104 @@ def test_scenarios_share_years_and_a_shorter_one_ends_in_a_gap():
         ("300 a month", ["3000.00", None]),
         ("Target", ["3000.00", "3000.00"]),
     ]
+
+
+# Chart controls -------------------------------------------------------------
+
+CONTROL = {
+    "key": "years",
+    "label": "Years",
+    "value": "2",
+    "min": "1",
+    "max": "100",
+    "step": "1",
+    "slider_max": "50",
+}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        # Only the six known assumptions; never a key the model or a note names.
+        {"numbers": [{**CONTROL, "key": "payee"}]},
+        {"numbers": [{**CONTROL, "onchange": "alert(1)"}]},
+        {"numbers": [{**CONTROL, "label": "x" * 41}]},
+        {"numbers": [{**CONTROL, "max": "1e9"}]},
+        {"numbers": [CONTROL, CONTROL]},
+        {"investment_ids": ["../../entities"]},
+        {"basis": "both"},
+    ],
+)
+def test_hostile_chart_controls_are_rejected(change):
+    controls = {"basis": "real", "numbers": [CONTROL], **change}
+    with pytest.raises(ValidationError):
+        t.Chart.model_validate({**GOOD, "controls": controls})
+
+
+@pytest.mark.parametrize(
+    ("value", "low", "high", "step", "kept"),
+    [
+        ("250", "1", "100", "1", "100"),  # above the max
+        ("-5", "0", "1000000", "0.01", "0"),  # below the min
+        ("6.125", "-50", "50", "0.01", "6.12"),  # half-even down
+        ("6.135", "-50", "50", "0.01", "6.14"),  # half-even up
+    ],
+)
+def test_control_values_stay_within_range_and_step(value, low, high, step, kept):
+    got = projections.within(Decimal(value), Decimal(low), Decimal(high), Decimal(step))
+    assert got == Decimal(kept)
+
+
+def test_steps_count_from_the_minimum_not_zero():
+    # From a min of 0.5 in steps of 1, 2.0 is 1.5 steps: half-even to 2 steps,
+    # so 2.5. Counted from zero it would stay 2.
+    got = projections.within(
+        Decimal("2.0"), Decimal("0.5"), Decimal("10"), Decimal("1")
+    )
+    assert got == Decimal("2.5")
+
+
+def test_a_controlled_chart_shows_todays_dollars_and_marks_the_target_year():
+    # 1,000.00 plus 100.00 a month at 0% is 2,200.00 after year 1 and 3,400.00
+    # after year 2. At 10% inflation those are 2,200 / 1.1 = 2,000.00 and
+    # 3,400 / 1.21 = 2,809.92 in today's dollars; contributions 1,200 / 1.1 =
+    # 1,090.91 and 2,400 / 1.21 = 1,983.47. The 2,000.00 target is reached in
+    # year 1 in today's dollars (point 0).
+    values = {
+        "start": Decimal("1000.00"),
+        "monthly_contribution": Decimal("100.00"),
+        "annual_return_percent": Decimal("0"),
+        "years": Decimal("2"),
+        "inflation_percent": Decimal("10"),
+        "target": Decimal("2000.00"),
+    }
+
+    chart = _controlled_chart("Synthetic", "nominal", values)
+
+    assert chart.unit == "Today's dollars"
+    assert [(s.key, s.values) for s in chart.series] == [
+        ("balance", ["2000.00", "2809.92"]),
+        ("contributed", ["1090.91", "1983.47"]),
+        ("target", ["2000.00", "2000.00"]),
+    ]
+    assert chart.marker == 0
+    assert chart.controls is not None
+    assert [c.key for c in chart.controls.numbers] == list(values)
+
+
+def test_a_growth_chart_from_show_chart_carries_its_controls():
+    arguments = t.ChartInput.model_validate(
+        {"source": "growth", "title": "Synthetic growth", "growth": FLAT}
+    )
+
+    chart = asyncio.run(show_chart(None, None, arguments, None))
+
+    assert chart.controls is not None
+    # A real return is after inflation already, so there is no inflation control.
+    assert {c.key: c.value for c in chart.controls.numbers} == {
+        "start": "0.00",
+        "monthly_contribution": "100.00",
+        "annual_return_percent": "0.00",
+        "years": "2",
+        "target": None,
+    }

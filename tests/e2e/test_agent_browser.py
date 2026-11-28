@@ -598,6 +598,27 @@ def test_agent_journey(tmp_path):
             ".querySelectorAll('.agent-chart-chip')].map(c => c.textContent).join('|')"
         )
         assert chips == "100 a month|200 a month"
+        # A growth chart's controls: a typed value past its range is kept to
+        # it by the server, which rebuilds the chart; nothing is saved.
+        charts = int(value("document.querySelectorAll('.agent-chart').length"))
+        ask("Chart how my investments grow")
+        until(f"document.querySelectorAll('.agent-chart').length === {charts + 1}")
+        last = "[...document.querySelectorAll('.agent-chart')].at(-1)"
+        button("Try other assumptions", ".agent")
+        until(f"!!{last}.querySelector('[id^=ctl-years]')")
+        browser("fill", "[id^=ctl-years]", "500")
+        browser("press", "Enter")
+        until(f"{last}.querySelector('[id^=ctl-years]').value === '100'")
+        assert "Kept within 1 to 100" in value(f"{last}.textContent")
+        browser("fill", "[id^=ctl-years]", "5")
+        browser("press", "Enter")
+        until(f"{last}.querySelector('[id^=ctl-years]').value === '5'")
+        idle()
+        # Every reply chart has a Table button; open this one's.
+        browser("eval", f"{last}.querySelector('header button').click()")
+        until(f"{last}.querySelectorAll('.agent-chart-table tbody tr').length === 5")
+        button("Reset to Vicino's", ".agent")
+        until(f"{last}.querySelectorAll('.agent-chart-table tbody tr').length === 20")
 
         def choose_mode(mode, label):
             go("Settings")

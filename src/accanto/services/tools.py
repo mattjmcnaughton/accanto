@@ -15,8 +15,8 @@ import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
-from typing import Any, Literal
+from decimal import Decimal, localcontext
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -680,13 +680,189 @@ def _growth_chart(title: str, growth: t.GrowthProjection):
     )
 
 
+# Chart controls: each number's label, then min, max, step and the default top
+# of its slider (None: a field only). The server keeps every value it is sent
+# within these, so a typed or tampered value cannot widen them.
+CONTROLS: dict[str, tuple[str, str, str, str, str | None]] = {
+    "start": ("Starting balance", "0", "10000000", "0.01", "100000"),
+    "monthly_contribution": ("Monthly contribution", "0", "1000000", "0.01", "5000"),
+    "annual_return_percent": ("Annual return (%)", "-50", "50", "0.01", "15"),
+    "years": ("Years", "1", "100", "1", "50"),
+    "inflation_percent": ("Inflation (%)", "0", "15", "0.01", "10"),
+    "target": ("Target", "0.01", "100000000", "0.01", None),
+}
+
+
+def _within(key: str, value: Decimal) -> Decimal:
+    _, low, high, step, _ = CONTROLS[key]
+    return projections.within(value, Decimal(low), Decimal(high), Decimal(step))
+
+
+def _controls(basis, values: dict[str, Decimal | None], ids) -> t.ChartControls:
+    numbers = []
+    for key, value in values.items():
+        label, low, high, step, top = CONTROLS[key]
+        # The slider reaches at least twice the starting value, within the max.
+        if top is not None and value is not None:
+            top = str(min(Decimal(high), max(Decimal(top), (2 * value).quantize(1))))
+        numbers.append(
+            t.ChartControl(
+                key=cast("t.ControlKey", key),
+                label=label,
+                value=None if value is None else str(value),
+                min=low,
+                max=high,
+                step=step,
+                slider_max=top,
+            )
+        )
+    return t.ChartControls(basis=basis, numbers=numbers, investment_ids=list(ids))
+
+
+def _plain(value: Decimal) -> str:
+    return f"{value.normalize():f}"
+
+
+def _controlled_chart(title: str, basis, values: dict, ids=()) -> t.Chart:
+    """A growth chart from its controls' values, years in whole years.
+
+    With inflation, balances, contributions and the reached year are in today's
+    dollars, each divided by inflation to its date; the target stays as stated.
+    """
+    start, monthly = values["start"], values["monthly_contribution"]
+    returns, years = values["annual_return_percent"], int(values["years"])
+    inflation, target = values.get("inflation_percent"), values.get("target")
+    try:
+        balances = projections.grow(start, monthly, returns, months=years * 12)[
+            "balances"
+        ]
+    except ValueError as error:
+        raise RejectionError("invalid_arguments", str(error), 422) from None
+    grown, paid, reached = [], [], None
+    with localcontext() as context:
+        context.prec = projections.PRECISION
+        for year in range(1, years + 1):
+            month = year * 12
+            factor = projections.inflation_factor(inflation, month) if inflation else 1
+            balance = balances[month - 1] / factor
+            if reached is None and target is not None and balance >= target:
+                reached = year - 1
+            grown.append(_cents(balance))
+            paid.append(_cents(monthly * month / factor))
+    series = [
+        t.ChartSeries(key="balance", name="Balance", color="invest", values=grown),
+        t.ChartSeries(
+            key="contributed",
+            name="Contributed",
+            color="ink",
+            line="dashed",
+            values=paid,
+        ),
+    ]
+    if target:
+        series.append(
+            t.ChartSeries(
+                key="target",
+                name="Target",
+                color="income",
+                line="dotted",
+                values=[_cents(target)] * years,
+            )
+        )
+    source = f"project (growth) at {_plain(returns)}% a year"
+    if inflation:
+        source += f", {_plain(inflation)}% inflation"
+    return t.Chart(
+        kind="line",
+        title=title,
+        unit="Today's dollars" if inflation else "Projected balance",
+        source=source,
+        points=[f"Year {year}" for year in range(1, years + 1)],
+        series=series,
+        marker=reached,
+        controls=_controls(basis, values, ids),
+    )
+
+
+async def adjust_growth_chart(session, actor, entity_id, args: t.GrowthChartInput):
+    """A growth chart rebuilt from changed controls; nothing is saved.
+
+    Every value is kept within its control's range and step (adjusted names
+    the ones that moved). A start from investments is the sum of their latest
+    recorded balances; one without a recorded balance cannot be chosen, so an
+    unknown balance never counts as zero.
+    """
+    rows = await read_destinations(session, actor, entity_id, "investment")
+    options = [
+        t.ChartInvestment(
+            id=row["uuid"],
+            name=row["name"],
+            balance=row["latest"]["amount"] if row["latest"] else None,
+        )
+        for row in rows
+        if row["active"]
+    ]
+    if args.basis == "real" and args.inflation_percent is not None:
+        raise RejectionError(
+            "invalid_arguments", "Inflation applies to a nominal return only.", 422
+        )
+    raw: dict[str, Decimal | None] = {
+        "start": Decimal(args.start),
+        "monthly_contribution": Decimal(args.monthly_contribution),
+        "annual_return_percent": Decimal(args.annual_return_percent),
+        "years": Decimal(args.years),
+    }
+    # A real return is already after inflation, so it has no inflation control.
+    if args.basis == "nominal":
+        raw["inflation_percent"] = Decimal(args.inflation_percent or "0")
+    raw["target"] = None if args.target is None else Decimal(args.target)
+    ids = args.investment_ids
+    if ids:
+        balances = {o.id: o.balance for o in options if o.balance is not None}
+        if len(set(ids)) != len(ids) or any(i not in balances for i in ids):
+            raise RejectionError(
+                "unknown_investment",
+                "Choose active investments with a recorded balance.",
+                422,
+            )
+        raw["start"] = sum((Decimal(balances[i]) for i in ids), Decimal("0.00"))
+    used = {
+        key: None if value is None else _within(key, value)
+        for key, value in raw.items()
+    }
+    adjusted = [
+        key
+        for key, value in raw.items()
+        if value is not None and value != used[key]
+        if not (key == "start" and ids)
+    ]
+    chart = _controlled_chart(args.title, args.basis, used, ids)
+    return t.GrowthChartResult(
+        chart=chart,
+        adjusted=cast("list[t.ControlKey]", adjusted),
+        investments=options,
+    )
+
+
 async def show_chart(ctx, entity_id, args: t.ChartInput, key):
     # ChartInput.needs guarantees each source's arguments.
     if args.source == "growth" and args.scenarios:
         return _scenarios_chart(args.title, args.scenarios)
     if args.source == "growth":
         assert args.growth is not None
-        return _growth_chart(args.title, args.growth)
+        chart, g = _growth_chart(args.title, args.growth), args.growth
+        # The owner can change these on the chart; years are whole years.
+        values: dict[str, Decimal | None] = {
+            "start": Decimal(g.start),
+            "monthly_contribution": Decimal(g.monthly_contribution),
+            "annual_return_percent": Decimal(g.annual_return_percent),
+            "years": Decimal(len(chart.points)),
+        }
+        if g.basis == "nominal":
+            values["inflation_percent"] = Decimal(0)
+        values["target"] = Decimal(g.target) if g.target else None
+        kept = {k: None if v is None else _within(k, v) for k, v in values.items()}
+        return chart.model_copy(update={"controls": _controls(g.basis, kept, ())})
     if args.source == "projection":
         return await _projection_chart(ctx, entity_id, args)
     assert args.start is not None and args.end is not None

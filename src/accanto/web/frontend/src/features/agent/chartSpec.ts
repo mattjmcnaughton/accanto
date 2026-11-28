@@ -13,6 +13,47 @@ const money = z
   .regex(/^-?\d{1,12}(\.\d{1,2})?$/)
   .nullable();
 
+const decimal = z.string().regex(/^-?\d{1,12}(\.\d{1,2})?$/);
+export const CONTROL_KEYS = [
+  "start",
+  "monthly_contribution",
+  "annual_return_percent",
+  "years",
+  "inflation_percent",
+  "target",
+] as const;
+
+/**
+ * A growth chart's assumptions the owner may change on the chart. The server defines every
+ * control (label, range and step) and rebuilds the chart from changed values; the model and any
+ * text from payees or notes never reach them.
+ */
+const ControlsSchema = z
+  .object({
+    basis: z.enum(["real", "nominal"]),
+    numbers: z
+      .array(
+        z
+          .object({
+            key: z.enum(CONTROL_KEYS),
+            label: text(40),
+            /** Null only for a target that is not set. */
+            value: decimal.nullable(),
+            min: decimal,
+            max: decimal,
+            step: decimal,
+            /** Null: a field without a slider. */
+            slider_max: decimal.nullable(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(6)
+      .refine((all) => new Set(all.map((c) => c.key)).size === all.length, "duplicate key"),
+    investment_ids: z.array(z.string().uuid()).max(50).default([]),
+  })
+  .strict();
+
 export const ChartSpecSchema = z
   .object({
     version: z.literal(1),
@@ -40,6 +81,7 @@ export const ChartSpecSchema = z
       .max(8),
     /** A point index to mark with a dashed line, such as the FIRE year. */
     marker: z.number().int().nonnegative().nullable().default(null),
+    controls: ControlsSchema.nullable().default(null),
   })
   .strict()
   .superRefine((spec, ctx) => {
@@ -62,3 +104,6 @@ export function parseChartSpec(value: unknown): ChartSpec | null {
 
 export const tokenColor = (token: ChartSpec["series"][number]["color"]) =>
   token === "ink" ? "var(--ink2)" : `var(--c-${token})`;
+
+export type ChartControls = NonNullable<ChartSpec["controls"]>;
+export type ChartControl = ChartControls["numbers"][number];

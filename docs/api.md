@@ -117,6 +117,7 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | GET/POST | `/investments`, `/giving-recipients` | List/create named destinations with optional positive cumulative target; investments may have an optional dated opening observation and [projection assumptions](#projections) |
 | PUT | `/investments/{destination_id}`, `/giving-recipients/{destination_id}` | Name, target, active state and `expected_revision`; investments also take optional `opening_date` and projection assumptions, and an omitted assumption is left unchanged |
 | GET | `/projections?years=N&dollars=today\|future` | A Projection of investments, loans and net worth, 1–100 years ([Projections](#projections)) |
+| POST | `/projections/growth-chart` | Rebuilds a reply's growth chart from its changed controls; saves nothing ([Agent conversations](#agent-conversations)) |
 | GET | `/debts/{debt_id}/payoff-schedule` | A loan's month-by-month payoff from its latest amount owed at its fixed rate and monthly payment ([Loan accounts](#loan-accounts-and-dated-balance-observations)) |
 | GET/PUT | `/fire-assumptions` | Annual spending, withdrawal rate, inflation and Fixed costs held level for the FIRE target ([Projections](#projections)) |
 | GET/POST | `/investment-activity`, `/giving-activity` | Current history or create contribution/adjustment with optional `investment_id` or `giving_recipient_id` |
@@ -1197,6 +1198,24 @@ one has ended; the model picks only the source, range and caption. A chart is a 
 decimal strings, `null` when unknown) and an optional `marker` point. A reply
 shows at most four (`too_many_charts`), and the client draws only a chart that
 passes the same checks.
+
+A single `growth` chart also carries `controls`: its `basis`, up to six
+`numbers` (`key` one of `start`, `monthly_contribution`,
+`annual_return_percent`, `years`, `inflation_percent` for a nominal return,
+and `target`; each with a server-set `label`, `value`, `min`, `max`, `step` and
+`slider_max`, `null` for a field without a slider) and `investment_ids`. The
+owner changes them on the chart; the model and text from payees or notes never
+reach them. `POST /projections/growth-chart` (browser session or API key, CSRF
+for a browser) rebuilds the chart from `title`, `basis`, the numbers as
+decimal strings (`target` may be `null`) and `investment_ids`. It saves
+nothing. Each number is kept within its control's range and on its step,
+half-even, and `adjusted` names the ones that moved. With `investment_ids` the
+start is the sum of those active investments' latest recorded balances; an
+investment of another Entity, without a recorded balance, or repeated is
+refused (`unknown_investment`, 422), and so is inflation on a real return
+(`invalid_arguments`). With inflation, amounts are in today's dollars. The
+response is `{chart, adjusted, investments}`, where `investments` lists the
+Entity's active investments with `balance` (`null` when none is recorded).
 
 A turn outlives its connection: closing the stream does not stop it. Send an
 `Idempotency-Key` with each message. Posting the same key again, with `after`
