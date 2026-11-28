@@ -958,6 +958,18 @@ latest 200 reports, newest first, as `{id, kind, note, context, status,
 created_at, resolved_at}`. `PATCH /api/bug-reports/{id}` with `{status}` (`open`,
 `done` or `wont_do`) sets the status; `resolved_at` is set for done and won't do.
 
+### Request access
+
+`POST /api/access-requests` takes `{"email": "visitor@example.test"}` and needs
+no credentials: it is the landing page's closed beta form
+([TDD 25](tdds/25-access-requests.md)). The email is trimmed and lowercased, and
+each address is stored once. It answers `202 {"requested": true}` whether the
+email is new, already requested or trapped by the hidden `website` field, so it
+reveals nothing about who uses Accanto. An invalid email or any other field is a
+422; more than `ACCESS_REQUESTS_PER_HOUR` (default 100) new emails within an hour,
+across everyone, is `429 too_many_requests`. A request admits no one: sign-in
+still checks `OIDC_ALLOWED_EMAILS`.
+
 ### Copy a Plan
 
 `POST /api/entities/{entity_id}/plans/{plan_id}/copies` accepts

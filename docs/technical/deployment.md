@@ -49,7 +49,7 @@ configuration is implicitly authorized by the local implementation.
    head`; for an existing database, use the same additive upgrade path. Do not
    reset, recreate, truncate or downgrade a populated database to repair startup.
    Serialize migrations and hold traffic if compatibility is uncertain. The current
-   supported revision is `7c049`.
+   supported revision is `7d050`.
 3. Create/configure a distinct runtime login through the provider's approved secret
    path. It must own no tables/schema, have no superuser/BYPASSRLS/role administration,
    and have no inherited privileged roles or ability to disable triggers. Apply the
@@ -258,6 +258,13 @@ to provision keys, provision each User who should keep Vicino
 remove the `OPENROUTER_API_KEY` secret and delete that key in OpenRouter. The
 downgrade drops the keys and needs `OPENROUTER_API_KEY` back for older code;
 provisioned keys must then be deleted in OpenRouter by hand.
+
+`7d050` adds Request access ([TDD 25](../tdds/25-access-requests.md)): a new
+`access_request` table. Additive, no backfill; `7c049` code never reads it.
+Reapply the runtime grants so `accanto_app` can use it and its identity sequence:
+`GRANT SELECT, INSERT, UPDATE, DELETE ON access_request TO accanto_app;`
+`GRANT USAGE, SELECT ON SEQUENCE access_request_id_seq TO accanto_app;`
+(or rerun the whole recipe). The downgrade drops the requests.
 These are compatibility prerequisites, not
 proof every older app is safe. An earlier image's `/readyz` either accepts any
 revision or pins `5k019` and refuses `5l020`; neither answer is the compatibility
