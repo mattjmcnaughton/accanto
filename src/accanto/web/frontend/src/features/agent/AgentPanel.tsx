@@ -122,6 +122,10 @@ const thinking = (parts: Part[]) => {
   );
 };
 const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+/** From this panel width, on a screen wider than a phone, History is a sidebar beside the chat. */
+const SIDEBAR_MIN = 720;
+const PHONE_MAX = 760;
 /** Within this many pixels of the end, the log counts as read to the end. */
 const NEAR = 48;
 /** Free text from tools may arrive as {"untrusted": "..."}; show it as plain text. */
@@ -357,6 +361,21 @@ export function AgentPanel(p: AgentPanelProps) {
       viewport.removeEventListener("scroll", fit);
     };
   }, []);
+  /** Whether the panel is wide enough to show History as a sidebar. */
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() =>
+      setWide(el.offsetWidth >= SIDEBAR_MIN && window.innerWidth > PHONE_MAX),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // The sidebar is History; its tab would only repeat it.
+  useEffect(() => {
+    if (wide) setTab((t) => (t === "history" ? "chat" : t));
+  }, [wide]);
   /** A touch drag down from the header follows the finger and closes the sheet past this. */
   const SWIPE_CLOSE = 80;
   const swipe = useRef<{ id: number; y: number } | null>(null);
@@ -652,10 +671,41 @@ export function AgentPanel(p: AgentPanelProps) {
       );
     });
 
+  /** History's rows, newest first; the sidebar's show only the day. */
+  const rows = (side: boolean) =>
+    list.map((c) => (
+      <div key={c.id} className="agent-conv">
+        <button
+          type="button"
+          className="agent-conv-open"
+          aria-current={c.id === current ? "true" : undefined}
+          disabled={Boolean(live)}
+          onClick={() => reopen(c.id)}
+        >
+          <span className="agent-conv-title">{c.title}</span>
+          <small className="note">
+            {side
+              ? DAY.format(new Date(c.updated_at))
+              : `${WHEN.format(new Date(c.updated_at))} · ${c.message_count} messages`}
+          </small>
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={`Archive "${c.title}"`}
+          title="Archive: hide it from History"
+          disabled={Boolean(live) && c.id === current}
+          onClick={() => void archive(c.id)}
+        >
+          <Icon name="archive" />
+        </button>
+      </div>
+    ));
+
   return (
     <aside
       ref={sheet}
-      className={full ? "agent full" : "agent"}
+      className={`agent${full ? " full" : ""}${wide && settings?.enabled ? " side" : ""}`}
       // The panel owns its keys: screen shortcuts never act on what is behind it.
       data-own-keys=""
       onKeyDown={(event) => {
@@ -745,7 +795,7 @@ export function AgentPanel(p: AgentPanelProps) {
           </span>
         </div>
         <span className="spacer" />
-        {settings?.enabled && (
+        {settings?.enabled && !wide && (
           <button
             type="button"
             className="icon-btn"
@@ -757,7 +807,7 @@ export function AgentPanel(p: AgentPanelProps) {
             <Icon name="history" />
           </button>
         )}
-        {settings?.enabled && (
+        {settings?.enabled && !wide && (
           <button
             type="button"
             className="icon-btn"
@@ -809,6 +859,23 @@ export function AgentPanel(p: AgentPanelProps) {
       )}
       {settings?.enabled && (
         <>
+          {wide && (
+            <nav className="agent-side" aria-label="Conversations">
+              <button
+                type="button"
+                className="btn sm agent-side-new"
+                disabled={live !== null}
+                onClick={startNew}
+              >
+                <Icon name="plus" />
+                New conversation
+              </button>
+              <div className="agent-history">
+                {list.length === 0 && <p className="note">No conversations yet.</p>}
+                {rows(true)}
+              </div>
+            </nav>
+          )}
           <div className="agent-bar">
             {/* biome-ignore lint/a11y/useSemanticElements: The kit's segmented control is a button group. */}
             <div className="seg-control agent-tabs" role="group" aria-label="Vicino view">
@@ -839,32 +906,7 @@ export function AgentPanel(p: AgentPanelProps) {
               {list.length === 0 && (
                 <p className="note">No conversations yet. Archived ones are not listed.</p>
               )}
-              {list.map((c) => (
-                <div key={c.id} className="agent-conv">
-                  <button
-                    type="button"
-                    className="agent-conv-open"
-                    aria-current={c.id === current ? "true" : undefined}
-                    disabled={Boolean(live)}
-                    onClick={() => reopen(c.id)}
-                  >
-                    <span className="agent-conv-title">{c.title}</span>
-                    <small className="note">
-                      {WHEN.format(new Date(c.updated_at))} · {c.message_count} messages
-                    </small>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={`Archive "${c.title}"`}
-                    title="Archive: hide it from History"
-                    disabled={Boolean(live) && c.id === current}
-                    onClick={() => void archive(c.id)}
-                  >
-                    <Icon name="archive" />
-                  </button>
-                </div>
-              ))}
+              {rows(false)}
             </div>
           ) : tab === "pending" ? (
             <div className="agent-log">

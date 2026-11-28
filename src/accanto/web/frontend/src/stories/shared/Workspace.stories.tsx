@@ -97,6 +97,15 @@ export const AgentWidened: Story = {
   beforeEach: remembered({ "accanto.agent-width": "640" }),
   play: openAgent,
 };
+/** From 720px wide (a window of 1500px or more), History is a sidebar beside the chat. */
+export const AgentWideSidebar: Story = {
+  parameters: agentOn,
+  beforeEach: () => {
+    short.reset();
+    return remembered({ "accanto.agent-width": "760" })();
+  },
+  play: openAgent,
+};
 /** The full-screen button fills the screen with the conversation and returns to the panel. */
 export const AgentFullScreen: Story = {
   parameters: agentOn,
