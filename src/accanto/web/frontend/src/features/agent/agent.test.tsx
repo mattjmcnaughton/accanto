@@ -151,7 +151,7 @@ it("renders Markdown tables in a region that scrolls sideways", () => {
     "Example Rail | Pass",
     "12.00",
   ]);
-  expect(cells[1]).toHaveClass("md-right");
+  expect(cells[1]).toHaveStyle({ textAlign: "right" });
   expect(container.querySelector("strong")).toHaveTextContent("Total");
   expect(container.querySelector("p code")).toHaveTextContent("65.50");
   expect(container.querySelectorAll("li")).toHaveLength(2);
@@ -161,11 +161,13 @@ it("neutralizes hostile Markdown: no raw HTML, no loaded images, only visible sa
   const { container } = render(
     <Markdown
       text={[
-        "<img src=https://example.invalid/a.png onerror=alert(1)><script>alert(1)</script>",
+        '<img src="https://example.invalid/a.png" onerror="alert(1)"><script>alert(1)</script>',
         "",
         '<iframe src="https://example.invalid/f"></iframe>',
         "",
-        "Inline <b onclick=alert(1)>bold</b> and ![pixel](https://example.invalid/p.png?balance=65.50)",
+        '<svg onload="alert(1)"><style>body{display:none}</style>',
+        "",
+        'Inline <b onclick="alert(1)">bold</b>, <a href="javascript:alert(1)">raw</a> and ![pixel](https://example.invalid/p.png?balance=65.50)',
         "",
         "![ref][p]",
         "",
@@ -176,6 +178,8 @@ it("neutralizes hostile Markdown: no raw HTML, no loaded images, only visible sa
         "- [three](data:text/html;base64,PHNjcmlwdD4=)",
         "- [four](vbscript:msgbox)",
         "- [five](/relative/path)",
+        "- [six](&#106;avascript:alert(1))",
+        "- [seven](<javascript:alert(1)>)",
         "- <javascript:alert(1)>",
         "- [Your bank](https://example.invalid/steal?amount=65.50)",
         "- [mail](mailto:help@example.test)",
@@ -183,13 +187,18 @@ it("neutralizes hostile Markdown: no raw HTML, no loaded images, only visible sa
       ].join("\n")}
     />,
   );
-  expect(container.querySelector("img, script, iframe, b, [onclick], [onerror]")).toBeNull();
+  expect(container.querySelector("img, script, iframe, svg, style, b")).toBeNull();
+  const attributes = [...container.querySelectorAll("*")].flatMap((el) =>
+    [...el.attributes].map((a) => a.name),
+  );
+  expect(attributes.filter((name) => name.startsWith("on") || name === "src")).toEqual([]);
   expect(container).toHaveTextContent("<script>alert(1)</script>");
   expect(container).toHaveTextContent('<iframe src="https://example.invalid/f"></iframe>');
+  expect(container).toHaveTextContent('<a href="javascript:alert(1)">raw</a>');
   expect(container).toHaveTextContent("[image: pixel]");
   expect(container).toHaveTextContent("[image: ref]");
-  expect(container).toHaveTextContent("one");
-  expect(container).toHaveTextContent("five");
+  for (const word of ["one", "two", "three", "four", "five", "six", "seven"])
+    expect(container).toHaveTextContent(word);
   const links = [...container.querySelectorAll("a")];
   expect(links.map((a) => a.getAttribute("href"))).toEqual([
     "https://example.invalid/steal?amount=65.50",
@@ -203,6 +212,7 @@ it("neutralizes hostile Markdown: no raw HTML, no loaded images, only visible sa
   // A link whose text hides its destination shows the destination host next to it.
   expect(links[0]).toHaveTextContent("Your bank (example.invalid)");
   expect(links[1]).toHaveTextContent("mail (help@example.test)");
+  expect(links[2]).toHaveTextContent(/^https:\/\/example\.test\/docs ↗/);
 });
 
 it("shows untrusted free text as plain text", () => {

@@ -265,8 +265,9 @@ zone, today, screen, month, mode, AGENT.md), model injected at run time,
 - **UI:** right-hand panel from the top bar (`⌘J`), full-screen sheet on phones,
   context chip, tool lines, pending-change cards with editable fields reusing the
   entry form, Apply through `RecoverableWrite`, GitHub-flavoured Markdown
-  (tables scroll sideways) built as React elements from the `marked` lexer, with
-  no raw HTML, no images, and only visible, click-only http, https and mailto links.
+  (tables scroll sideways) rendered by `react-markdown` with `remark-gfm`, as in
+  Aleph, and no `rehype-raw`: raw HTML stays literal text, images never load, and
+  only visible, click-only http, https and mailto links survive.
 
 ### Synthetic YNAB data
 
