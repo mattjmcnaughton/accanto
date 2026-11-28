@@ -31,9 +31,8 @@ it("shows signed-out state rather than a financial empty workspace", async () =>
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 401 }));
   render(<ProductionHome />);
   // The browser's time zone rides along for a first sign-in's own Entity.
-  expect((await screen.findByRole("link", { name: "Sign in" })).getAttribute("href")).toMatch(
-    /^\/api\/auth\/login(\?tz=[^&]+)?$/,
-  );
+  for (const link of await screen.findAllByRole("link", { name: "Sign in" }))
+    expect(link.getAttribute("href")).toMatch(/^\/api\/auth\/login(\?tz=[^&]+)?$/);
 });
 it("clears the workspace before logout completes and ignores late reads", async () => {
   let finishRead: (value: Response) => void = () => {};

@@ -1,3 +1,4 @@
+from accanto.models import access_requests as access_requests
 from accanto.models import agent as agent
 from accanto.models import bug_reports as bug_reports
 from accanto.models import debts as debts

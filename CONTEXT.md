@@ -20,6 +20,7 @@ committing").
 | Term | Meaning |
 | --- | --- |
 | User | The account identity used for sign-in and account management. A User owns zero or more Entities, may be an Entity member of others, and works in one at a time. A User is not itself the financial planning boundary. |
+| Access request | An email a signed-out visitor left on the landing page to join the closed beta. Stored once per address; it is not a User, not an invitation and admits no one. Admission remains the sign-in allowlist. |
 | Entity | A User’s (its owner's) named financial workspace, which the owner may share with Entity members, and the planning boundary for Income sources, Plans, Reviews, saving goals, savings accounts, investments, debt accounts, giving recipients, Spending subcategories, Tags, and recorded activity. Its finances are viewed and totaled together. Income sources belong to individual Plans within the Entity, not to a shared Entity source catalog. |
 | Entity time zone | The time zone used for defaults such as today and this month across browser, API, and MCP. Financial activity belongs to the calendar date selected for it, not the date of entry or a time-zone conversion. Changing the time zone does not move existing activity between dates or Periods. |
 | Currency | All monetary amounts use U.S. dollars (USD): Plan inputs and results, actual entries and adjustments, funding origins, saving goals, contribution targets, investment balance observations, and projections. Mixed-currency records and currency conversion are outside current scope. |

@@ -1,5 +1,6 @@
 import { createRootRoute, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { Landing } from "../features/landing/Landing";
 import { lastEntity, rememberEntity } from "../features/workspace/Entities";
 import { ENTITY, MONTH, SCREENS, type Screen, Workspace } from "../features/workspace/Workspace";
 import { useTheme } from "../features/workspace/shared";
@@ -60,12 +61,11 @@ export function ProductionHome({
   useTheme();
   const [session, setSession] = useState<BrowserSession | null>(null);
   const [state, setState] = useState("loading");
-  const [message, setMessage] = useState(() =>
-    // The sign-in callback sends a refused person back here with a reason.
-    new URLSearchParams(window.location.search).get("refused") === "not_invited"
-      ? "This email isn't invited yet. Ask the person who runs Accanto to add it, then sign in again."
-      : "",
+  // The sign-in callback sends a person whose email is not on the list back here.
+  const [refused] = useState(
+    () => new URLSearchParams(window.location.search).get("refused") === "not_invited",
   );
+  const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
   // The Entity the workspace is mounted for. A switch remounts it, which clears its tab memory.
   const [current, setCurrent] = useState<string | null>(null);
@@ -137,6 +137,8 @@ export function ProductionHome({
         }}
       />
     );
+  if (state === "signedout")
+    return <Landing signInHref={signInHref()} refused={refused} notice={message} />;
   return (
     <div className="signin">
       <button
@@ -157,11 +159,6 @@ export function ProductionHome({
           <h1 className="h1">Sign in to Accanto</h1>
           <p className="sub">Your financial companion for planning a rich life.</p>
           {state === "loading" && <output className="note">Checking sign-in…</output>}
-          {state === "signedout" && (
-            <a className="btn pri" href={signInHref()}>
-              Sign in
-            </a>
-          )}
           {state === "error" && (
             <div className="signin-alert" role="alert">
               <p>Could not verify your sign-in. No financial workspace has been loaded.</p>
@@ -169,11 +166,6 @@ export function ProductionHome({
                 Try again
               </button>
             </div>
-          )}
-          {message && (
-            <p className="err" role="alert">
-              {message}
-            </p>
           )}
         </div>
       </main>

@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     oidc_allowed_emails: list[str] = []
     # Users who see Report bug (TDD 21), checked at each sign-in. Opt in only.
     report_bug_emails: list[str] = []
+    # Request access (TDD 25): new emails accepted from the landing page per hour,
+    # across everyone. Past it the form answers 429.
+    access_requests_per_hour: int = 100
 
     mcp_resource_url: str = ""
     mcp_issuer: str = ""

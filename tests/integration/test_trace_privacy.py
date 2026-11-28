@@ -284,6 +284,12 @@ async def drive(origin, secrets, suffix):
         assert filed.status_code == 200, filed.text
         assert bug_note in (await client.get("/api/bug-reports", headers=cookie)).text
 
+        # Request access (TDD 25): a signed-out visitor's email.
+        visitor = f"synthetic-canary-visitor-{suffix}@example.test"
+        private.append(visitor)
+        asked = await client.post("/api/access-requests", json={"email": visitor})
+        assert asked.status_code == 202, asked.text
+
         # Validation errors quote the rejected input.
         rejected = await client.post(
             prefix + "/plans",

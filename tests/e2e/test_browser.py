@@ -392,6 +392,10 @@ def test_signed_in_workspace(tmp_path):
         browser("open", origin)
         # The session request completes after navigation; find does not wait.
         browser("wait", "a[href^='/api/auth/login']")
+        # Signed out: the landing page's closed beta form (TDD 25).
+        browser("fill", ".ld-hero input[name=email]", f"e2e-{uuid4().hex}@example.test")
+        browser("click", ".ld-hero button[type=submit]")
+        browser("wait", "--text", "You're on the list.")
         browser("find", "role", "link", "click", "--name", "Sign in", "--exact")
         signed_in()
         assert "Sign out" in browser("snapshot", "-i")

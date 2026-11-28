@@ -13,6 +13,7 @@ from accanto.config import settings
 from accanto.logging import configure_logging
 from accanto.oidc import OIDCProvider
 from accanto.routers import (
+    access_requests,
     agent,
     agent_keys,
     api_keys,
@@ -195,6 +196,7 @@ def create_app() -> FastAPI:
     app.include_router(api_keys.router)
     app.include_router(notifications.router)
     app.include_router(bug_reports.router)
+    app.include_router(access_requests.router)
     app.include_router(inbox.router)
     app.include_router(sources.router)
     app.include_router(sources.provider_router)
