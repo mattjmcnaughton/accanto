@@ -1,5 +1,5 @@
 /*
- * The assistant: a right-hand panel on wide screens, resized from its left edge, or full screen
+ * The agent: a right-hand panel on wide screens, resized from its left edge, or full screen
  * when the owner asks. Below 1100px it is an overlay sheet, full screen on phones.
  */
 .app.with-agent {

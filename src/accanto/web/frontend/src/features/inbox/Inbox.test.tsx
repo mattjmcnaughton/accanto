@@ -193,7 +193,7 @@ it("ignores the other item of a schedule and YNAB pair with m, and z returns it"
   expect(writes[1].path).toBe("/api/entities/e/inbox/i2/unskip");
 });
 
-it("leaves keys pressed in the assistant panel to the panel", async () => {
+it("leaves keys pressed in the agent panel to the panel", async () => {
   const writes: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);

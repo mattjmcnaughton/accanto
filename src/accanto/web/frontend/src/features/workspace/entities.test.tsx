@@ -20,7 +20,7 @@ const session = {
   ],
 };
 
-// This jsdom has no localStorage, and no scrollTo for the assistant's transcript.
+// This jsdom has no localStorage, and no scrollTo for the agent's transcript.
 let stored: Map<string, string>;
 beforeEach(() => {
   stored = new Map();
@@ -138,21 +138,21 @@ it("asks before discarding a pending write and stays put when declined", async (
   expect(screen.getByDisplayValue("Unsaved Plan")).toBeDefined();
 });
 
-it("blocks switching while an assistant reply streams, and names the Entity in the panel", async () => {
+it("blocks switching while an agent reply streams, and names the Entity in the panel", async () => {
   serve();
   render(<ProductionHome />);
   await screen.findByRole("combobox", { name: "Entity" });
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Assistant" }));
-  const panel = screen.getByRole("complementary", { name: "Assistant" });
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Agent" }));
+  const panel = screen.getByRole("complementary", { name: "Agent" });
   expect(within(panel).getByText("Synthetic Family")).toBeDefined();
-  const box = await within(panel).findByLabelText("Message the assistant");
+  const box = await within(panel).findByLabelText("Message the agent");
   fireEvent.change(box, { target: { value: "Hello" } });
   fireEvent.click(within(panel).getByRole("button", { name: "Send" }));
   await within(panel).findByRole("button", { name: "Stop" });
   fireEvent.change(screen.getByRole("combobox", { name: "Entity" }), {
     target: { value: PERSONAL },
   });
-  expect(await screen.findByText(/Wait for the assistant's reply/)).toBeDefined();
+  expect(await screen.findByText(/Wait for the agent's reply/)).toBeDefined();
   expect((screen.getByRole("combobox", { name: "Entity" }) as HTMLSelectElement).value).toBe(
     FAMILY,
   );

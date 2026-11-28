@@ -94,14 +94,14 @@
   flex-direction: column;
   container-type: inline-size;
 }
-/* The open Assistant narrows the main column, so the top bar compacts by its width. */
+/* The open agent panel narrows the main column, so the top bar compacts by its width. */
 @container (max-width: 900px) {
   .day,
   .jump span {
     display: none;
   }
 }
-/* A widened Assistant leaves room for the actions' icons; their names stay for assistive tech. */
+/* A widened agent panel leaves room for the actions' icons; their names stay for assistive tech. */
 @container (max-width: 700px) {
   .top-agent,
   .top-add {
@@ -438,7 +438,7 @@ fieldset.dlg-b {
     width: 100%;
     max-width: none;
   }
-  /* Phones open the Assistant from its tab. */
+  /* Phones open the agent from its tab. */
   .top-agent-btn {
     display: none;
   }

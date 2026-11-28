@@ -201,7 +201,7 @@ async def scenario():
         assert provider.json()["detail"]["code"] == "owner_required"
         assert (await member_web.get(sources)).status_code == 200
 
-        # The member's assistant turn, replayed after removal, is refused below.
+        # The member's agent turn, replayed after removal, is refused below.
         agent = f"/api/entities/{household}/agent"
         enabled = await owner_web.put(
             f"{agent}/settings",

@@ -4,7 +4,7 @@ Synthetic data only: a "Synthetic Family" and a "Synthetic Personal" Entity for
 one User, and a foreign User. Covers Create Entity (audited, validated, retried,
 invisible to others), the Entity boundary between two owned Entities, one YNAB
 plan per User at a time (including a concurrent race), the per-User daily
-assistant cap and the sidebar's single-Entity context.
+agent cap and the sidebar's single-Entity context.
 """
 
 import asyncio
@@ -325,7 +325,7 @@ async def scenario():
         assert raced.status_code == 409, raced.text
         assert raced.json()["detail"]["code"] == "source_connected_elsewhere"
 
-        # The assistant's daily cap counts the User's messages across Entities.
+        # The agent's daily cap counts the User's messages across Entities.
         for root in (family_root, personal_root):
             enabled = await send(
                 signed_in,

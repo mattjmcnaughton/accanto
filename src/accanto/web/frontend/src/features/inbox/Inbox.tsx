@@ -100,10 +100,10 @@ type Noting = { ids: string[]; text: string };
 /** Statuses whose note can still change; a recorded item's note is on its actual entry. */
 const NOTABLE = new Set(["waiting", "skipped"]);
 const RUN_ERRORS: Record<string, string> = {
-  agent_disabled: "the assistant is turned off in Settings.",
+  agent_disabled: "the agent is turned off in Settings.",
   read_only: "the Agent mode is Read only.",
   invalid_credential: "the sign-in that started it ended. Start it again.",
-  agent_unavailable: "the assistant is not configured.",
+  agent_unavailable: "the agent is not configured.",
   upstream_error: "the model did not answer. Start it again.",
   step_timeout: "a step took too long. Start it again.",
 };
@@ -3013,7 +3013,7 @@ const HELP: Array<[string, string]> = [
   ],
   [
     "Ctrl K",
-    "Ask, or jump to another screen (⌘ K on a Mac). Ctrl J or ⌘ J opens the assistant and n adds activity.",
+    "Ask, or jump to another screen (⌘ K on a Mac). Ctrl J or ⌘ J opens the agent and n adds activity.",
   ],
   ["?", "Show or hide this help."],
 ];

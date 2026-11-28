@@ -1,6 +1,6 @@
 """The FIRE number interview over HTTP with the stub model and real PostgreSQL.
 
-The assistant starts from the latest saved Plan version's fixed costs, asks
+The agent starts from the latest saved Plan version's fixed costs, asks
 four questions one per reply, explains the FIRE number and saves the FIRE
 assumptions only after the owner approves, following the Agent mode: Read only
 refuses, Ask first drafts a Pending change. Synthetic data only; figures are

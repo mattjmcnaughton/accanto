@@ -27,7 +27,7 @@ const CARDS: Extract<Row, { kind: "card" }>[] = [
 ];
 /**
  * Phrases to tap instead of typing. A phrase with a command runs it without the model; the
- * others go to the assistant as written.
+ * others go to the agent as written.
  */
 const SUGGESTED: { text: string; slash?: string }[] = [
   { text: "Process my inbox", slash: "/inbox" },
@@ -39,8 +39,8 @@ const SUGGESTED: { text: string; slash?: string }[] = [
 
 /**
  * One bar to ask, go to a screen, or do something. Typing filters screens and actions; text that
- * matches none of them is a question for the assistant. / commands and screens never wait on the
- * model, so they keep working when the assistant is off or unavailable.
+ * matches none of them is a question for the agent. / commands and screens never wait on the
+ * model, so they keep working when the agent is off or unavailable.
  */
 export function AskBar({
   entity,
@@ -54,7 +54,7 @@ export function AskBar({
   month: string;
   /** Screens and workspace actions, in the order they are listed. */
   actions: Action[];
-  /** Sends a question to the assistant panel. */
+  /** Sends a question to the agent panel. */
   ask: (text: string) => void;
   go: (to: "home" | "review") => void;
   close: () => void;
@@ -101,7 +101,7 @@ export function AskBar({
       : [];
     const found = [...phrases, ...commands.filter((r) => fits(r.text))];
     if (!assistant) return found;
-    const free: Row = { kind: "ask", text: q, hint: "Ask the assistant" };
+    const free: Row = { kind: "ask", text: q, hint: "Ask the agent" };
     // A screen or command that matches wins Enter; otherwise the text is a question.
     return found.length ? [...found, free] : [free];
   }, [query, commands, assistant]);
@@ -230,7 +230,7 @@ export function AskBar({
                   ref={i === at ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
                 >
                   {r.kind === "ask" && <Icon name="chat" />}
-                  {r.kind === "ask" && r.hint === "Ask the assistant" ? `Ask: ${r.text}` : r.text}
+                  {r.kind === "ask" && r.hint === "Ask the agent" ? `Ask: ${r.text}` : r.text}
                   <small>
                     {"slash" in r && r.slash ? <span className="kbd">{r.slash}</span> : r.hint}
                   </small>
@@ -242,7 +242,7 @@ export function AskBar({
               Nothing matches "{query}".{" "}
               {assistant
                 ? "Try a screen name or a / command."
-                : "Turn on the assistant in Settings to ask questions."}
+                : "Turn on the agent in Settings to ask questions."}
             </div>
           )}
         </>

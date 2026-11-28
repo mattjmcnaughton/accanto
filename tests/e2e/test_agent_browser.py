@@ -1,7 +1,7 @@
 """Agent access journey in the production UI with AGENT_MODEL=stub.
 
 Saves the fake YNAB token in Settings, connects a plan from the inbox (which syncs),
-runs the background proposal run, asks the assistant to categorize, records
+runs the background proposal run, asks the agent to categorize, records
 from the inbox, works through a flow pass (accept, later, ignore, undo), applies a
 receipt draft from an attached synthetic image, then runs the AGENT.md interview
 and applies the AGENT.md it drafts, and the FIRE number interview from
@@ -180,7 +180,7 @@ def test_agent_journey(tmp_path):
         )
 
     def ask(message):
-        browser("find", "label", "Message the assistant", "fill", message)
+        browser("find", "label", "Message the agent", "fill", message)
         button("Send", ".agent")
         until("!document.querySelector('.agent-log[aria-busy=true]')")
         until(
@@ -224,8 +224,8 @@ def test_agent_journey(tmp_path):
         browser("find", "role", "link", "click", "--name", "Sign in", "--exact")
         until(f"document.querySelector('.side-user span')?.textContent === {ENTITY!r}")
 
-        # The assistant is off until the owner opts in, from Settings only.
-        button("Assistant")
+        # The agent is off until the owner opts in, from Settings only.
+        button("Agent")
         until("!!document.querySelector('.agent .agent-off')")
         button("Open Settings", ".agent")
         until("document.title === 'Settings · Accanto'")
@@ -236,7 +236,7 @@ def test_agent_journey(tmp_path):
         assert (
             value("document.querySelector('input[value=ask_first]').checked") == "true"
         )
-        button("Save assistant settings")
+        button("Save agent settings")
         until("/Saved/.test(document.querySelector('.toast')?.textContent ?? '')")
         until("!!document.querySelector('.agent textarea')")
 
@@ -478,7 +478,7 @@ def test_agent_journey(tmp_path):
         # The answer sent with Shift+Enter kept its line break (JSON-escaped here).
         assert "purchase,\\nlike Laptop." in agent_md
 
-        # FIRE number interview from Projections: the assistant starts from the
+        # FIRE number interview from Projections: the agent starts from the
         # saved Plan version's fixed costs, 1850.00 + 240.00 + 1440.00 / 12 =
         # 2210.00 a month, and with 1790.00 discretionary drafts (2210.00 +
         # 1790.00) x 12 = 48000.00 a year; at 4% the FIRE number is 1200000.00.
@@ -547,7 +547,7 @@ def test_agent_journey(tmp_path):
             idle()
             browser("check", f"input[value={mode}]")
             until(f"document.querySelector('input[value={mode}]').checked")
-            button("Save assistant settings")
+            button("Save agent settings")
             until(f"/{label}/.test(document.querySelector('.agent-mode')?.textContent)")
 
         # Apply directly: the same receipt request records, with no card. A new

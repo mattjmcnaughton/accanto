@@ -1170,7 +1170,7 @@ def build_agent_instructions(args: t.ProposeAgentInstructions):
                 "expected_revision": args.expected_revision,
             },
         ),
-        "Update AGENT.md, the assistant's standing instructions",
+        "Update AGENT.md, the agent's standing instructions",
     )
 
 
@@ -1396,7 +1396,7 @@ CATALOG: tuple[CatalogTool, ...] = (
         "get_settings",
         "The Entity's editable settings with their one revision: name, time "
         "zone and today, default expected return for Projections, and FIRE "
-        "assumptions. The Agent mode, assistant enablement, the YNAB token and "
+        "assumptions. The Agent mode, agent enablement, the YNAB token and "
         "sources, API keys and sign-in are not settings you can see or change; "
         "the owner changes them in Settings in Accanto.",
         t.NoInput,

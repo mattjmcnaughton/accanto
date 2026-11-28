@@ -1,4 +1,4 @@
-"""Images attached to an assistant message: validated, normalised, never stored.
+"""Images attached to an agent message: validated, normalised, never stored.
 
 An image is untrusted data. It is checked by magic bytes, decoded under a pixel cap,
 and re-encoded to a fresh JPEG of at most 1568 px on the long side, which drops EXIF

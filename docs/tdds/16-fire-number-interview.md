@@ -74,5 +74,5 @@ No migration.
 the pre-filled costs, each question, the figures worked by hand, Read only and
 Ask first, and that applying holds exactly the named cost level. `tests/e2e/test_agent_browser.py` runs the interview from the
 Projections button and checks the new target after applying. Storybook:
-Screens/Assistant › Fire Interview (+ Phone), Screens/Projections › Fire
+Screens/Agent › Fire Interview (+ Phone), Screens/Projections › Fire
 Interview Entry (+ Phone).

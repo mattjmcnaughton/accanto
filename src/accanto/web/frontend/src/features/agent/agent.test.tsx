@@ -494,7 +494,7 @@ it("connects a plan with the saved token and hands the chosen source back to syn
   ).toBe(false);
 });
 
-it("discloses what the assistant sends before the owner turns it on", async () => {
+it("discloses what the agent sends before the owner turns it on", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     json({
       enabled: false,
@@ -518,7 +518,7 @@ it("discloses what the assistant sends before the owner turns it on", async () =
       save={save}
     />,
   );
-  const toggle = await screen.findByLabelText("Use the assistant for this Entity");
+  const toggle = await screen.findByLabelText("Use the agent for this Entity");
   expect(toggle).not.toBeChecked();
   expect(toggle).toHaveAccessibleDescription(/API keys, source tokens.*never sent/);
   expect(toggle).toHaveAccessibleDescription(/images are never stored/);
@@ -557,8 +557,8 @@ it("resizes from its edge within bounds and remembers the width and full screen"
     changed: vi.fn(),
   };
   const view = render(<AgentPanel {...props} />);
-  const panel = screen.getByRole("complementary", { name: "Assistant" });
-  const handle = screen.getByRole("separator", { name: "Resize assistant" });
+  const panel = screen.getByRole("complementary", { name: "Agent" });
+  const handle = screen.getByRole("separator", { name: "Resize agent" });
   // The handle is on the left edge, so ArrowLeft widens from the 480px default.
   fireEvent.keyDown(handle, { key: "ArrowLeft" });
   fireEvent.keyDown(handle, { key: "ArrowLeft" });
@@ -572,7 +572,7 @@ it("resizes from its edge within bounds and remembers the width and full screen"
 
   view.unmount();
   render(<AgentPanel {...props} />);
-  expect(screen.getByRole("separator", { name: "Resize assistant" })).toHaveAttribute(
+  expect(screen.getByRole("separator", { name: "Resize agent" })).toHaveAttribute(
     "aria-valuenow",
     "320",
   );
@@ -580,7 +580,7 @@ it("resizes from its edge within bounds and remembers the width and full screen"
     "aria-pressed",
     "true",
   );
-  await waitFor(() => expect(screen.getByText(/The assistant is off/)).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText(/The agent is off/)).toBeInTheDocument());
 });
 
 it("keeps the partial reply and puts the question back when the owner stops a reply, and closes on Escape only when nothing typed would be lost", async () => {
@@ -621,7 +621,7 @@ it("keeps the partial reply and puts the question back when the owner stops a re
       changed={vi.fn()}
     />,
   );
-  const box = await screen.findByRole("textbox", { name: "Message the assistant" });
+  const box = await screen.findByRole("textbox", { name: "Message the agent" });
   fireEvent.change(box, { target: { value: "Where did November go?" } });
   fireEvent.keyDown(box, { key: "Enter" });
   await screen.findByText("Partial answer");
@@ -733,7 +733,7 @@ it("sends on Enter and Shift+Enter, starts a new line at the caret on Alt or Ctr
     />,
   );
   const box = (await screen.findByRole("textbox", {
-    name: "Message the assistant",
+    name: "Message the agent",
   })) as HTMLTextAreaElement;
   fireEvent.change(box, { target: { value: "Groceries rent" } });
   // The new line goes where the caret is, replacing a selection, not at the end.
@@ -807,7 +807,7 @@ it("writes speech into the box as it is heard, sends nothing on its own, and hid
     />
   );
   render(panel);
-  const box = await screen.findByRole("textbox", { name: "Message the assistant" });
+  const box = await screen.findByRole("textbox", { name: "Message the agent" });
   const mic = screen.getByRole("button", { name: "Speak your message" });
   fireEvent.change(box, { target: { value: "Groceries:" } });
 
@@ -855,7 +855,7 @@ it("writes speech into the box as it is heard, sends nothing on its own, and hid
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 Version/27.0 Mobile/15E148 Safari/604.1",
   );
   render(panel);
-  await screen.findByRole("textbox", { name: "Message the assistant" });
+  await screen.findByRole("textbox", { name: "Message the agent" });
   expect(screen.queryByRole("button", { name: "Speak your message" })).toBeNull();
   cleanup();
   vi.restoreAllMocks();
@@ -866,7 +866,7 @@ it("writes speech into the box as it is heard, sends nothing on its own, and hid
   );
   vi.unstubAllGlobals();
   render(panel);
-  await screen.findByRole("textbox", { name: "Message the assistant" });
+  await screen.findByRole("textbox", { name: "Message the agent" });
   expect(screen.queryByRole("button", { name: "Speak your message" })).toBeNull();
 });
 
@@ -911,7 +911,7 @@ it("starts an AGENT.md interview from an empty conversation and shows the drafte
     <PendingCard
       change={change({
         tool: "propose_agent_instructions",
-        summary: "Update AGENT.md, the assistant's standing instructions",
+        summary: "Update AGENT.md, the agent's standing instructions",
         input: {
           instructions: "## Categories\n- Example Grocer is groceries.",
           expected_revision: 3,

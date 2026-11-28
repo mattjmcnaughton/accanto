@@ -165,7 +165,7 @@ function Explainer({ inflation, years }: { inflation: string; years: number }) {
   );
 }
 
-/** Starts the FIRE number interview in the assistant; its instructions say how it runs. */
+/** Starts the FIRE number interview in the agent; its instructions say how it runs. */
 export const FIRE_INTERVIEW_PROMPT =
   "Interview me for my FIRE number: ask one question at a time, starting from my Plan's fixed costs, then propose FIRE assumptions to save.";
 
@@ -194,7 +194,7 @@ export function Projections(
     <div className="card pad proj-interview">
       <div>
         <b>Work out your FIRE number</b>
-        <p className="note">Four short questions with the assistant.</p>
+        <p className="note">Four short questions with the agent.</p>
       </div>
       <button type="button" className="btn sm" disabled={p.busy} onClick={p.interview}>
         Interview me for my FIRE number

@@ -66,7 +66,7 @@ interface Turn {
   resume?: SendInput;
 }
 
-/** Starts the AGENT.md interview; the assistant's instructions say how it runs. */
+/** Starts the AGENT.md interview; the agent's instructions say how it runs. */
 export const INTERVIEW_PROMPT =
   "Interview me to write my AGENT.md: ask one question at a time, then propose the text.";
 const TOOL_LABEL = (name: string) => name.split("_").join(" ");
@@ -162,7 +162,7 @@ function remember(key: string, value: string) {
   }
 }
 
-/** The built-in assistant: one conversation per Entity, plus the Entity's pending changes. */
+/** The built-in agent: one conversation per Entity, plus the Entity's pending changes. */
 export function AgentPanel(p: AgentPanelProps) {
   const [width, setWidth] = useState(() => clampWidth(Number(recall(WIDTH_KEY)) || WIDTH_DEFAULT));
   const [full, setFull] = useState(() => recall(FULL_KEY) === "true");
@@ -284,7 +284,7 @@ export function AgentPanel(p: AgentPanelProps) {
         show(loaded);
       } catch (issue) {
         if (!disposed)
-          setLoadError(issue instanceof Error ? issue.message : "Could not load the assistant.");
+          setLoadError(issue instanceof Error ? issue.message : "Could not load the agent.");
       }
     })();
     return () => {
@@ -419,7 +419,7 @@ export function AgentPanel(p: AgentPanelProps) {
       setLive({ ...turn });
     };
     setLive({ ...turn });
-    setAnnounce("The assistant is replying.");
+    setAnnounce("The agent is replying.");
     const controller = new AbortController();
     abort.current = controller;
     const handlers = {
@@ -674,14 +674,14 @@ export function AgentPanel(p: AgentPanelProps) {
         if (live) stop();
         else p.close();
       }}
-      aria-label="Assistant"
+      aria-label="Agent"
       style={{ "--agent-width": `${width}px` } as CSSProperties}
     >
       <div
         className="agent-resize"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize assistant"
+        aria-label="Resize agent"
         aria-valuenow={width}
         aria-valuemin={WIDTH_MIN}
         aria-valuemax={clampWidth(Number.POSITIVE_INFINITY)}
@@ -739,7 +739,7 @@ export function AgentPanel(p: AgentPanelProps) {
       >
         {/* Title and Entity stack, so the actions keep one uncrowded row. */}
         <div className="agent-title">
-          <b>Assistant</b>
+          <b>Agent</b>
           <span className="agent-entity" title="This conversation is limited to this Entity">
             {p.entity.name}
           </span>
@@ -782,7 +782,7 @@ export function AgentPanel(p: AgentPanelProps) {
         <button
           type="button"
           className="icon-btn"
-          aria-label="Close assistant"
+          aria-label="Close agent"
           aria-keyshortcuts="Escape"
           title="Close (Esc)"
           onClick={p.close}
@@ -792,7 +792,7 @@ export function AgentPanel(p: AgentPanelProps) {
       </header>
       {loadError && (
         <div className="banner bad" role="alert">
-          <span>Could not load the assistant. {loadError}</span>
+          <span>Could not load the agent. {loadError}</span>
           <button type="button" className="btn sm" onClick={() => setReload((x) => x + 1)}>
             Try again
           </button>
@@ -800,7 +800,7 @@ export function AgentPanel(p: AgentPanelProps) {
       )}
       {settings && !settings.enabled && (
         <div className="agent-off card pad">
-          <b>The assistant is off for {p.entity.name}</b>
+          <b>The agent is off for {p.entity.name}</b>
           <p>Turn it on in Settings.</p>
           <button type="button" className="btn pri sm" onClick={p.openSettings}>
             Open Settings
@@ -811,7 +811,7 @@ export function AgentPanel(p: AgentPanelProps) {
         <>
           <div className="agent-bar">
             {/* biome-ignore lint/a11y/useSemanticElements: The kit's segmented control is a button group. */}
-            <div className="seg-control agent-tabs" role="group" aria-label="Assistant view">
+            <div className="seg-control agent-tabs" role="group" aria-label="Agent view">
               <button type="button" aria-pressed={tab === "chat"} onClick={() => setTab("chat")}>
                 Conversation
               </button>
@@ -971,7 +971,7 @@ export function AgentPanel(p: AgentPanelProps) {
                     {/* Read only refuses the AGENT.md proposal, so the interview is hidden. */}
                     {settings.mode !== "read_only" && (
                       <div className="agent-interview card pad">
-                        <b>Teach the assistant your conventions</b>
+                        <b>Teach the agent your conventions</b>
                         <small className="note">Updates AGENT.md after you approve.</small>
                         <button
                           type="button"
@@ -1061,7 +1061,7 @@ export function AgentPanel(p: AgentPanelProps) {
             <textarea
               ref={input}
               aria-keyshortcuts="ArrowUp"
-              aria-label="Message the assistant"
+              aria-label="Message the agent"
               maxLength={4000}
               rows={1}
               value={text}
@@ -1270,7 +1270,7 @@ export function PendingCard({
       <b>{change.summary}</b>
       <small className="note">
         For {entityName} · Drafted by{" "}
-        {change.created_by_interface === "mcp" ? "an MCP client" : "the assistant"} ·{" "}
+        {change.created_by_interface === "mcp" ? "an MCP client" : "the agent"} ·{" "}
         {TOOL_LABEL(change.tool)}
       </small>
       {change.tool === "propose_agent_instructions" ? (

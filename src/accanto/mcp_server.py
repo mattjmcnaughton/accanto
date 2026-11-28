@@ -51,7 +51,7 @@ observation is always a pending change. Syncing a source and setting inbox \
 proposals record nothing and are always allowed.
 - get_settings reads the Entity's name, time zone, default expected return and \
 FIRE assumptions; save_entity_settings and save_fire_assumptions change them \
-when the owner asks, like any other write. The Agent mode, assistant \
+when the owner asks, like any other write. The Agent mode, agent \
 enablement, the YNAB token and sources, API keys and sign-in are changed only \
 by the owner in Settings in Accanto; no tool reaches them.
 - get_agent_instructions returns the Entity's AGENT.md, the owner's standing \

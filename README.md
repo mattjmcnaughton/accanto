@@ -22,11 +22,11 @@ Plan where each month's money goes, record where it went, and review the differe
 - **Routines** are checklists on a schedule, such as a Saturday money check.
   Turn on notifications in Settings to hear when one is due, an alert is reached or
   the inbox is waiting.
-- **Ask the assistant** by typing or speaking, with several conversations kept, or
+- **Ask the agent** by typing or speaking, with several conversations kept, or
   connect your own agent over [MCP](docs/technical/mcp-clients.md). Agents can also
   read and change safe settings.
 
-On a phone the tabs are Home, Inbox, Assistant, Activity and More, and the top bar
+On a phone the tabs are Home, Inbox, Agent, Activity and More, and the top bar
 names the Entity and switches between them.
 
 ![Home in the light theme](docs/screenshots/home-light.png)

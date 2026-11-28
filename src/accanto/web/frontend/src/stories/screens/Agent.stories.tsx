@@ -34,7 +34,7 @@ const messages = Array.from({ length: 8 }, (_, i) => ({
 }));
 
 const meta = {
-  title: "Screens/Assistant",
+  title: "Screens/Agent",
   component: AgentPanel,
   // The phone sheet's styles apply inside the workspace's `.app.with-agent` grid.
   decorators: [
@@ -149,7 +149,7 @@ let streamed = false;
 
 /**
  * Send a question: the reply streams for about ten seconds, longer than the log is tall. Closing
- * leaves a button to open the assistant again.
+ * leaves a button to open the agent again.
  */
 export const StreamingLongReply: Story = {
   render: function Render(args) {
@@ -162,7 +162,7 @@ export const StreamingLongReply: Story = {
           style={{ position: "fixed", top: 12, right: 12 }}
           onClick={() => setOpen(true)}
         >
-          Assistant
+          Agent
         </button>
       );
     return (
@@ -222,7 +222,7 @@ export const StreamingLongReply: Story = {
 };
 
 /*
- * Mockup of the FIRE number interview (synthetic). The assistant pre-fills fixed costs from the
+ * Mockup of the FIRE number interview (synthetic). The agent pre-fills fixed costs from the
  * latest saved Plan version, asks four questions one per reply, explains the FIRE number, and on
  * approval drafts one Pending change: the FIRE assumptions plus each Fixed cost that does not
  * rise with inflation (`fixed_cost.rises_with_inflation`, TDD 17); the card names them.

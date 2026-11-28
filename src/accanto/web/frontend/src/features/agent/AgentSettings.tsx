@@ -12,7 +12,7 @@ import { Markdown } from "./Markdown";
 
 /**
  * Opt-in, Agent mode and AGENT.md for one Entity. Only a browser session can change these;
- * the assistant and MCP clients cannot reach them (PRD AG-05, AG-07).
+ * the agent and MCP clients cannot reach them (PRD AG-05, AG-07).
  */
 export function AgentSettings(p: ScreenProps) {
   const path = agent.settingsPath(p.entity.id);
@@ -31,11 +31,11 @@ export function AgentSettings(p: ScreenProps) {
   return (
     <section aria-labelledby="agent-settings-heading">
       <h2 className="h2" id="agent-settings-heading">
-        Assistant
+        Agent
       </h2>
       {"error" in state && (
         <div className="banner bad" role="alert">
-          <span>Could not load assistant settings. {state.error.message}</span>
+          <span>Could not load agent settings. {state.error.message}</span>
           <button type="button" className="btn sm" onClick={() => setAttempt((x) => x + 1)}>
             Try loading again
           </button>
@@ -68,13 +68,13 @@ export function AgentSettings(p: ScreenProps) {
           <fieldset className="set-fields" disabled={p.busy}>
             <div className="setting">
               <div>
-                <label htmlFor="agent-enabled">Use the assistant for this Entity</label>
+                <label htmlFor="agent-enabled">Use the agent for this Entity</label>
                 <small id="agent-disclosure">
                   {current.provider}, up to {current.daily_message_cap} messages a day.
                   <Tip label="What the model receives">
                     Each message sends your message, any images you attach, and what the
-                    assistant&apos;s tools read from this Entity, including notes, payees and names.
-                    API keys, source tokens, audit history and other Entities are never sent.
+                    agent&apos;s tools read from this Entity, including notes, payees and names. API
+                    keys, source tokens, audit history and other Entities are never sent.
                     Conversations are kept for {current.retention_days} days after the last message
                     or until you clear them; images are never stored.
                   </Tip>
@@ -92,9 +92,9 @@ export function AgentSettings(p: ScreenProps) {
               <div>
                 <legend>Agent mode</legend>
                 <small>
-                  Assistant and MCP clients
+                  Built-in agent and MCP clients
                   <Tip label="About agent mode">
-                    Applies to the assistant and to MCP clients using your API keys. Deleting a
+                    Applies to the built-in agent and to MCP clients using your API keys. Deleting a
                     savings movement or a balance observation always waits for you.
                   </Tip>
                 </small>
@@ -122,12 +122,12 @@ export function AgentSettings(p: ScreenProps) {
               <div>
                 <label htmlFor="agent-md">AGENT.md</label>
                 <small id="agent-md-help">
-                  Standing instructions for the assistant.
+                  Standing instructions for the agent.
                   <Tip label="About AGENT.md">
                     Such as “Sample Warehouse Club is groceries unless over $300”. They cannot
                     change what it may do, the mode, or the Entity. MCP clients can read them. To
                     write them by answering questions, choose Interview me for AGENT.md in a new
-                    assistant conversation.
+                    agent conversation.
                   </Tip>
                 </small>
               </div>
@@ -153,7 +153,7 @@ export function AgentSettings(p: ScreenProps) {
               <div />
               <div className="set-actions">
                 <button type="submit" className="btn pri">
-                  Save assistant settings
+                  Save agent settings
                 </button>
               </div>
             </div>

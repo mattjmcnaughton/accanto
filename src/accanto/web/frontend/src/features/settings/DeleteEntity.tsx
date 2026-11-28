@@ -102,8 +102,8 @@ export function DeleteEntity({
             <fieldset className="dlg-b" disabled={busy}>
               <p className="note">
                 Everything in {name} goes for everyone who shares it: Plans, activity, balances,
-                inbox, schedules, routines, its YNAB connection and assistant conversations. You
-                can't undo this.
+                inbox, schedules, routines, its YNAB connection and agent conversations. You can't
+                undo this.
               </p>
               <Field label={`Type ${name} to confirm`}>
                 <input

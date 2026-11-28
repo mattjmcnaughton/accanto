@@ -130,7 +130,7 @@ async def delete_entity(session, actor, entity_uuid, confirm_name: str):
     financial records and the append-only audit history stay stored, unreachable
     through every interface. What grants access or holds a secret or a person's
     words goes now: members, the Transaction provider token, connected sources,
-    active job runs and every person's assistant conversations here. One
+    active job runs and every person's agent conversations here. One
     `delete_entity` audit row, with a row per member removed and per credential
     or source change, records it under one operation.
     """
