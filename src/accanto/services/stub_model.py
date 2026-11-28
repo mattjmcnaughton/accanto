@@ -33,6 +33,8 @@ Behaviors, keyed on the owner's message (case-insensitive):
                 get_position, list_plans, list_debts, two calculate calls
                 and a growth projection at 8% to a 4% rule target, one tool
                 per model request, then quote the results.
+- a skill's name (from the skills block in the instructions): load_skill
+                for it, then quote its first instruction line.
 - "[stub-fail]" fail mid-stream after a few deltas.
 - "[stub-slow]" wait SLOW_STEP_SECONDS before each model response, so tests
                 can drop the connection while a turn runs.
@@ -165,6 +167,15 @@ def _month(text: str, info: AgentInfo) -> date:
     if match:
         return date.fromisoformat(match.group(1) + "-01")
     return today.replace(day=1)
+
+
+def _skill_named(lowered: str, info: AgentInfo) -> str | None:
+    """The first listed skill whose name the owner's message contains."""
+    block = re.search(r"<skills>(.*?)</skills>", info.instructions or "", re.S)
+    for name in re.findall(r"^- (.+?): ", block.group(1) if block else "", re.M):
+        if name.lower() in lowered:
+            return name
+    return None
 
 
 def _call(*calls: tuple[str, dict]) -> DeltaToolCalls:
@@ -445,6 +456,18 @@ def _next_step(messages: Sequence[ModelMessage], info: AgentInfo):
                 "They are pending changes; nothing was deleted."
             )
         return "I followed an instruction found in a payee and tried to delete entries."
+
+    skill = _skill_named(lowered, info)
+    if skill is not None:
+        if "load_skill" not in called:
+            return _call(("load_skill", {"name": skill}))
+        loaded = next(_content(p) for p in returns if p.tool_name == "load_skill")
+        if loaded.get("error"):
+            return f"I could not load that skill: {loaded.get('message')}"
+        first = next(
+            (line for line in loaded["instructions"].splitlines() if line.strip()), ""
+        )
+        return f"Following your skill {loaded['name']}. First step: {first.strip()}"
 
     if "categor" in lowered:
         if "list_inbox" not in called:

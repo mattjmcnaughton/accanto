@@ -118,3 +118,19 @@ model_keys = table(
         name="agent_model_key_reset_check",
     ),
 )
+
+# Skills: named instructions Vicino loads on demand (TDD 26). Owner-written text,
+# changed only from a browser session; never financial records.
+skills = table(
+    "agent_skill",
+    Column("entity_id", ForeignKey("entity.id"), nullable=False),
+    Column("name", String(60), nullable=False),
+    Column("description", String(300), nullable=False),
+    Column("instructions", Text, nullable=False),
+    Column("enabled", Boolean, nullable=False, server_default="true"),
+    Column("revision", Integer, nullable=False, server_default="1"),
+    Column(
+        "created_at", DateTime(timezone=True), server_default=func.now(), nullable=False
+    ),
+    CheckConstraint("char_length(instructions) <= 20000"),
+)

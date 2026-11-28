@@ -1,13 +1,14 @@
-import { useState } from "react";
-import { loadResource } from "../../lib/api";
+import { type ReactNode, useState } from "react";
 import {
   AGENT_MODES,
   type AgentMode,
   type AgentSettings as Settings,
   agent,
 } from "../../lib/agentStream";
+import { loadResource } from "../../lib/api";
 import { Tip } from "../../ui";
 import { type ScreenProps, useLoad } from "../workspace/shared";
+import { AgentSkills } from "./AgentSkills";
 import { Markdown } from "./Markdown";
 
 /** What turning Vicino on sends to the model, shown wherever the owner can turn it on. */
@@ -30,7 +31,7 @@ export function Disclosure({ id, settings }: { id: string; settings: Settings })
  * Opt-in, Agent mode and AGENT.md for one Entity. Only a browser session can change these;
  * the agent and MCP clients cannot reach them (PRD AG-05, AG-07).
  */
-export function AgentSettings(p: ScreenProps) {
+export function AgentSettings({ children, ...p }: ScreenProps & { children?: ReactNode }) {
   const path = agent.settingsPath(p.entity.id);
   const [attempt, setAttempt] = useState(0);
   const [form, setForm] = useState<Settings | null>(null);
@@ -45,7 +46,7 @@ export function AgentSettings(p: ScreenProps) {
     p.dirty(true);
   };
   return (
-    <section aria-labelledby="agent-settings-heading">
+    <section className="agent-section" aria-labelledby="agent-settings-heading">
       <h2 className="h2" id="agent-settings-heading">
         Agent
       </h2>
@@ -167,6 +168,8 @@ export function AgentSettings(p: ScreenProps) {
           </fieldset>
         </form>
       )}
+      {children}
+      <AgentSkills {...p} />
     </section>
   );
 }

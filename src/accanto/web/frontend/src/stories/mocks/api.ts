@@ -44,6 +44,8 @@ const resources = {
     loaded: data.modelKeyUsage,
     empty: data.noModelKeyUsage,
   },
+
+  agentSkills: { path: `${entity}/agent/skills`, loaded: data.agentSkills, empty: [] },
   plans: { path: `${entity}/plans`, loaded: data.plans, empty: [] },
   activity: { path: `${entity}/activity`, loaded: data.activity, empty: [] },
   reviews: { path: `${entity}/reviews/:month`, loaded: data.reviews, empty: {} },

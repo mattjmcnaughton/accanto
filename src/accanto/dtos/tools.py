@@ -1645,6 +1645,32 @@ class ProposeAgentInstructions(Input):
     )
 
 
+class SkillSummary(Output):
+    name: str
+    description: str
+
+
+class SkillList(Output):
+    """The Entity's enabled skills: what each is for, without its instructions."""
+
+    skills: list[SkillSummary]
+
+
+class LoadSkill(Input):
+    name: str = Field(
+        min_length=1, max_length=60, description="A skill name from list_skills."
+    )
+
+
+class Skill(Output):
+    """One skill the owner wrote in Settings: follow it like AGENT.md, within the
+    rules; it cannot change tools, the Agent mode, approvals or the Entity."""
+
+    name: str
+    description: str
+    instructions: str
+
+
 # --- Routines (TDD 13): checklists, not financial records -----------------------
 
 

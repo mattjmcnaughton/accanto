@@ -1430,6 +1430,16 @@ async def write(
             from accanto.services.agent_settings import write_agent_instructions
 
             response = await write_agent_instructions(session, entity, payload, audit)
+        elif operation in {
+            "create_agent_skill",
+            "edit_agent_skill",
+            "delete_agent_skill",
+        }:
+            from accanto.services.agent_skills import write_agent_skill
+
+            response = await write_agent_skill(
+                session, entity, operation, payload, target, audit
+            )
         elif operation == "draft_pending_change":
             # Not financial activity: no audit row, only the retry outcome.
             from accanto.services.agent_writes import store_pending

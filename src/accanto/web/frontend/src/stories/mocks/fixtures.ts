@@ -5605,3 +5605,25 @@ export const modelKeyUsage = {
   limit_reset: null,
 };
 export const noModelKeyUsage = { source: null };
+
+/** Invented skills (Settings › Agent): named instructions Vicino loads when relevant. */
+export const agentSkills = [
+  {
+    id: "5b1c7e20-0000-4000-8000-00000000a001",
+    name: "Month-end close",
+    description: "When I ask to close or wrap up the month",
+    instructions:
+      "1. Sync every source.\n2. Propose categories for the inbox; skip transfers between my own accounts.\n3. Start the Review for the month and list anything over plan.",
+    enabled: true,
+    revision: 2,
+  },
+  {
+    id: "5b1c7e20-0000-4000-8000-00000000a002",
+    name: "Receipt splitting",
+    description: "When I attach a receipt from Sample Warehouse Club",
+    instructions:
+      "- Groceries go to guilt-free spending.\n- Household items over $50 go to the Home fund goal.",
+    enabled: false,
+    revision: 1,
+  },
+];

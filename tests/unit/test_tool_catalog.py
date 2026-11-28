@@ -31,6 +31,8 @@ CATALOG_NAMES = [
     "get_inbox_item",
     "list_sources",
     "get_agent_instructions",
+    "list_skills",
+    "load_skill",
     "get_settings",
     "list_pending_changes",
     "sync_source",

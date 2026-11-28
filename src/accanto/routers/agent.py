@@ -19,9 +19,19 @@ from accanto.dtos.agent import (
     ApplyAllInput,
     ApplyInput,
     DismissInput,
+    SkillDeleteInput,
+    SkillEditInput,
+    SkillInput,
 )
 from accanto.routers.authentication import BrowserToken, Session, Token
-from accanto.services import agent_images, agent_settings, agent_writes, tools
+from accanto.routers.monthly import command
+from accanto.services import (
+    agent_images,
+    agent_settings,
+    agent_skills,
+    agent_writes,
+    tools,
+)
 from accanto.services.access import RejectionError
 from accanto.services.monthly import authorize
 from accanto.services.openrouter import provider_label
@@ -80,6 +90,54 @@ async def put_settings(
 ):
     return await agent_settings.update_settings(
         session, actor, entity_id, request_key, body.model_dump()
+    )
+
+
+# Skills (TDD 25): any caller with Entity access reads them; only a browser
+# session creates, edits or deletes one, so no agent writes its own instructions.
+@router.get("/skills")
+async def list_skills(entity_id: UUID, session: Session, token: Token):
+    return await agent_skills.read_skills(session, token, entity_id)
+
+
+@router.post("/skills")
+async def create_skill(
+    entity_id: UUID,
+    body: SkillInput,
+    session: Session,
+    actor: BrowserToken,
+    request_key: RequestKey,
+):
+    return await command(
+        session, actor, entity_id, "create_agent_skill", request_key, body
+    )
+
+
+@router.put("/skills/{skill_id}")
+async def edit_skill(
+    entity_id: UUID,
+    skill_id: UUID,
+    body: SkillEditInput,
+    session: Session,
+    actor: BrowserToken,
+    request_key: RequestKey,
+):
+    return await command(
+        session, actor, entity_id, "edit_agent_skill", request_key, body, skill_id
+    )
+
+
+@router.delete("/skills/{skill_id}")
+async def delete_skill(
+    entity_id: UUID,
+    skill_id: UUID,
+    body: SkillDeleteInput,
+    session: Session,
+    actor: BrowserToken,
+    request_key: RequestKey,
+):
+    return await command(
+        session, actor, entity_id, "delete_agent_skill", request_key, body, skill_id
     )
 
 

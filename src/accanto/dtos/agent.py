@@ -39,3 +39,18 @@ class ModelKeyInput(Input):
     # SecretStr keeps it out of reprs. No length constraint here: FastAPI's 422
     # echoes the rejected input, so services.agent_keys checks it instead.
     key: SecretStr
+
+
+class SkillInput(Input):
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(min_length=1, max_length=300)
+    instructions: str = Field(min_length=1, max_length=20_000)
+    enabled: bool = True
+
+
+class SkillEditInput(SkillInput):
+    expected_revision: int = Field(ge=1)
+
+
+class SkillDeleteInput(Input):
+    expected_revision: int = Field(ge=1)
