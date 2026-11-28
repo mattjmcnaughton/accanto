@@ -65,6 +65,8 @@ export interface AgentMessage {
   content: string;
   image_count: number;
   pending_change_ids: UUID[];
+  /** Reply charts, drawn only after ReplyChart validates each one. */
+  charts?: unknown[];
   created_at: string;
 }
 /** One of the Entity's active conversations (TDD 08), titled by its first question. */
@@ -89,6 +91,7 @@ export interface StreamHandlers {
   onDelta?: (text: string) => void;
   onTool?: (line: ToolLine) => void;
   onPendingChange?: (change: PendingChange) => void;
+  onChart?: (chart: unknown) => void;
 }
 export interface SendInput {
   /** The conversation to continue; null starts one. */
@@ -319,6 +322,7 @@ function handleFrame(
   else if (event === "tool") handlers.onTool?.(payload as unknown as ToolLine);
   else if (event === "pending_change")
     handlers.onPendingChange?.(payload as unknown as PendingChange);
+  else if (event === "chart") handlers.onChart?.(payload);
   else if (event === "done") return payload as unknown as StreamDone;
   else if (event === "error")
     throw new AgentStreamError(

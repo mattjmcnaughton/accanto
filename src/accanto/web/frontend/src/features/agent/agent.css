@@ -742,3 +742,102 @@
 .agent-section > .agent-key + * {
   margin-top: 12px;
 }
+
+/* A chart Vicino attached to a reply (ReplyChart.tsx). */
+.agent-chart {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  max-width: 100%;
+  min-width: 0;
+}
+.agent-chart > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-chart > header b {
+  flex: 1;
+  min-width: 0;
+}
+.agent-chart > header button {
+  flex: none;
+}
+/* The chips below are the legend, and they toggle. */
+.agent-chart-body .chart-legend {
+  display: none;
+}
+.agent-chart-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+/* The reply column is narrow, so the inline plot is shorter than a screen's. */
+.agent-chart .chart-plot {
+  height: 180px;
+}
+.agent-chart-body.tall .chart-plot {
+  height: min(60dvh, 460px);
+}
+.dlg.agent-chart-big {
+  width: min(960px, calc(100vw - 24px));
+}
+.dlg.agent-chart-big .agent-chart-body {
+  padding: 6px 18px 18px;
+}
+.agent-chart-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agent-chart-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.agent-chart-chip::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c);
+}
+.agent-chart-chip[aria-pressed="false"] {
+  color: var(--ink3);
+  text-decoration: line-through;
+}
+.agent-chart-chip[aria-pressed="false"]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--c);
+}
+.agent-chart-table table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+.agent-chart-table th,
+.agent-chart-table td {
+  padding: 5px 9px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.agent-chart-table .num {
+  text-align: right;
+}
+.agent-chart-table thead th {
+  background: var(--wash);
+}
+.agent-chart-bad {
+  color: var(--ink3);
+}
+.agent-chart-empty {
+  padding: 24px 4px;
+  text-align: center;
+}

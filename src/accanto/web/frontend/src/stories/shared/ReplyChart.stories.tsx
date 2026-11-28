@@ -1,0 +1,152 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Markdown } from "../../features/agent/Markdown";
+import { ReplyChart } from "../../features/agent/ReplyChart";
+
+// Synthetic figures only, invented for this preview.
+const months = ["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"].map((m) => `${m} 2026`);
+
+const spending = {
+  version: 1,
+  kind: "bars",
+  title: "Spending by category, Jun to Nov 2026",
+  unit: "Recorded per month",
+  source: "summarize_activity, 2026-06-01 to 2026-11-30",
+  points: months,
+  series: [
+    {
+      key: "fixed",
+      name: "Fixed costs",
+      color: "fixed",
+      values: ["2410.00", "2410.00", "2465.30", "2410.00", "2498.12", "2410.00"],
+    },
+    {
+      key: "free",
+      name: "Guilt-free",
+      color: "free",
+      values: ["812.40", "1140.75", "690.10", "905.00", "760.55", "642.18"],
+    },
+    {
+      key: "save",
+      name: "Saving",
+      color: "save",
+      values: ["600.00", "600.00", "600.00", "450.00", "600.00", null],
+    },
+  ],
+};
+
+const planVsActual = {
+  version: 1,
+  kind: "line",
+  title: "Guilt-free spending: plan vs recorded",
+  unit: "Per month",
+  source: "get_monthly_review, Jun to Nov 2026",
+  points: months,
+  series: [
+    {
+      key: "plan",
+      name: "Planned",
+      color: "ink",
+      line: "dashed",
+      values: ["900.00", "900.00", "900.00", "950.00", "950.00", "950.00"],
+    },
+    {
+      key: "actual",
+      name: "Recorded",
+      color: "free",
+      values: ["812.40", "1140.75", "690.10", "905.00", "760.55", "642.18"],
+    },
+  ],
+};
+
+const years = Array.from({ length: 21 }, (_, i) => (i === 0 ? "Today" : String(2026 + i)));
+const grow = (start: number, add: number, rate: number) =>
+  years.map((_, i) => {
+    let v = start;
+    for (let y = 0; y < i; y++) v = v * (1 + rate) + add;
+    return v.toFixed(2);
+  });
+const fire = {
+  version: 1,
+  kind: "line",
+  title: "FIRE projection, today's dollars",
+  unit: "Today's dollars",
+  source: "project (growth), 5% real return, 24,000.00 a year",
+  points: years,
+  series: [
+    { key: "inv", name: "Investments", color: "invest", values: grow(85000, 24000, 0.05) },
+    {
+      key: "target",
+      name: "FIRE target",
+      color: "income",
+      line: "dotted",
+      values: years.map(() => "800000.00"),
+    },
+  ],
+  marker: 17,
+};
+
+const hostile = {
+  version: 1,
+  kind: "line",
+  title: "<img src=x onerror=alert(1)>",
+  unit: "x",
+  source: "x",
+  points: ["a"],
+  series: [
+    { key: "a", name: "a", color: "red; background:url(https://example.invalid/p)", values: ["1"] },
+  ],
+  onload: "alert(1)",
+};
+
+function Reply({ intro, spec }: { intro: string; spec: unknown }) {
+  return (
+    <div className="agent-msg reply" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <Markdown text={intro} />
+      <ReplyChart spec={spec} />
+    </div>
+  );
+}
+
+const meta = {
+  title: "Shared/Reply Chart",
+  component: Reply,
+  // About the agent sidebar's width, so the inline size is the one people see first.
+  decorators: [
+    (Story) => (
+      <div style={{ maxWidth: 400, padding: 16 }}>
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof Reply>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Stacked bars; November's saving is unknown, so it is not drawn as zero. */
+export const SpendingByCategory: Story = {
+  args: {
+    intro: "Here is recorded spending by category for the last six months.",
+    spec: spending,
+  },
+};
+
+/** Two lines, the plan dashed. Tap a chip to hide a series. */
+export const PlanVsActual: Story = {
+  args: {
+    intro: "Guilt-free spending came in under plan in five of six months.",
+    spec: planVsActual,
+  },
+};
+
+/** A projection with the year the target is reached marked. This is a projection, not a record. */
+export const FireProjection: Story = {
+  args: {
+    intro: "At the stated assumptions, investments reach the FIRE target in about 17 years.",
+    spec: fire,
+  },
+};
+
+/** A spec with markup, a CSS color and an unknown field: rejected, nothing is drawn. */
+export const HostileSpecRejected: Story = {
+  args: { intro: "A reply whose chart spec is hostile.", spec: hostile },
+};
