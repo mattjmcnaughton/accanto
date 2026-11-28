@@ -130,19 +130,79 @@ it("resumes a dropped reply with the same key after the frames it has, showing n
   expect(deltas).toEqual(["Half ", "done."]);
 });
 
-it("renders Markdown as text only: no links, images or raw HTML", () => {
+it("renders Markdown tables in a region that scrolls sideways", () => {
   const { container } = render(
     <Markdown
       text={
-        "**Total** is `65.50`\n- [click](https://example.invalid/x)\n- ![pixel](https://example.invalid/p.png)\n<img src=x onerror=alert(1)><script>alert(1)</script>"
+        "**Total** is `65.50`\n\n| Payee | Amount |\n|:--|--:|\n| Example Grocer | 65.50 |\n| Example Rail \\| Pass | 12.00 |\n\n- one\n- two"
       }
     />,
   );
-  expect(container.querySelector("a, img, script, iframe")).toBeNull();
+  const table = screen.getByRole("region", { name: "Table" });
+  expect(table).toHaveClass("md-table");
+  expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual([
+    "Payee",
+    "Amount",
+  ]);
+  const cells = [...table.querySelectorAll("tbody td")];
+  expect(cells.map((td) => td.textContent)).toEqual([
+    "Example Grocer",
+    "65.50",
+    "Example Rail | Pass",
+    "12.00",
+  ]);
+  expect(cells[1]).toHaveClass("md-right");
   expect(container.querySelector("strong")).toHaveTextContent("Total");
-  expect(container.querySelector("code")).toHaveTextContent("65.50");
+  expect(container.querySelector("p code")).toHaveTextContent("65.50");
   expect(container.querySelectorAll("li")).toHaveLength(2);
+});
+
+it("neutralizes hostile Markdown: no raw HTML, no loaded images, only visible safe links", () => {
+  const { container } = render(
+    <Markdown
+      text={[
+        "<img src=https://example.invalid/a.png onerror=alert(1)><script>alert(1)</script>",
+        "",
+        '<iframe src="https://example.invalid/f"></iframe>',
+        "",
+        "Inline <b onclick=alert(1)>bold</b> and ![pixel](https://example.invalid/p.png?balance=65.50)",
+        "",
+        "![ref][p]",
+        "",
+        "[p]: https://example.invalid/r.png",
+        "",
+        "- [one](javascript:alert(1))",
+        "- [two](JaVaScRiPt:alert(1))",
+        "- [three](data:text/html;base64,PHNjcmlwdD4=)",
+        "- [four](vbscript:msgbox)",
+        "- [five](/relative/path)",
+        "- <javascript:alert(1)>",
+        "- [Your bank](https://example.invalid/steal?amount=65.50)",
+        "- [mail](mailto:help@example.test)",
+        "- https://example.test/docs",
+      ].join("\n")}
+    />,
+  );
+  expect(container.querySelector("img, script, iframe, b, [onclick], [onerror]")).toBeNull();
   expect(container).toHaveTextContent("<script>alert(1)</script>");
+  expect(container).toHaveTextContent('<iframe src="https://example.invalid/f"></iframe>');
+  expect(container).toHaveTextContent("[image: pixel]");
+  expect(container).toHaveTextContent("[image: ref]");
+  expect(container).toHaveTextContent("one");
+  expect(container).toHaveTextContent("five");
+  const links = [...container.querySelectorAll("a")];
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "https://example.invalid/steal?amount=65.50",
+    "mailto:help@example.test",
+    "https://example.test/docs",
+  ]);
+  for (const a of links) {
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener noreferrer nofollow");
+  }
+  // A link whose text hides its destination shows the destination host next to it.
+  expect(links[0]).toHaveTextContent("Your bank (example.invalid)");
+  expect(links[1]).toHaveTextContent("mail (help@example.test)");
 });
 
 it("shows untrusted free text as plain text", () => {
