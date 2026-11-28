@@ -244,6 +244,7 @@ it("gives the phone tabs to daily screens and groups the rest in More", async ()
   expect(main.getAllByRole("link").map((row) => row.textContent)).toEqual([
     "Review",
     "Plans",
+    "Money system",
     "Projections",
     "Savings",
     "Investments",

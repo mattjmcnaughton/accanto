@@ -143,6 +143,8 @@ pairs, and `save_*` creates or, given `id` and `expected_revision`, edits.
 - **Routines ([TDD 13](13-routines.md)):** `save_routine` is gated;
   `set_routine_step` and `set_routine_occurrence` run directly like
   `set_proposals`, and `list_routines` and `get_routine_occurrence` read.
+- **Money system ([TDD 27](27-money-system.md)):** `get_money_system` reads
+  (the body is untrusted data); `save_money_system_version` is gated.
 - **Spending alerts ([TDD 23](21-spending-alerts.md)):** `list_spending_alerts`
   reads; `save_spending_alert` and `delete_spending_alert` are gated.
 

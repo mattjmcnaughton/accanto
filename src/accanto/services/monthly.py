@@ -1284,6 +1284,10 @@ async def write(
             response = await write_routine(
                 session, entity, operation, payload, target, audit
             )
+        elif operation == "save_money_system_version":
+            from accanto.services.money_system import write_version
+
+            response = await write_version(session, entity, actor, payload, audit)
         elif operation in {
             "create_spending_alert",
             "edit_spending_alert",
