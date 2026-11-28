@@ -253,12 +253,12 @@ export function Savings(p: ScreenProps) {
     }
     const saving = pending;
     const key = draftKey(saving);
-    p.save(writeFor(p.entity.id, saving), (data) => {
+    p.save(writeFor(p.entity.id, saving), () => {
       setPending(null);
       setNotice("");
       p.dirty(false);
-      if (saving.type === "new-account") setSidebar(`a:${(data as SavingsAccount).uuid}`);
-      else if (isNewRecord(saving)) setSidebar((open) => (open === key ? null : open));
+      // A new record's panel closes once saved; the new account shows in the list.
+      if (isNewRecord(saving)) setSidebar((open) => (open === key ? null : open));
       setReload((n) => n + 1);
     });
   }

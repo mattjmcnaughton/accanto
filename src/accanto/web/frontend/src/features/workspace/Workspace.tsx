@@ -172,6 +172,11 @@ export function Workspace({
     setAssistant(true);
     setRequest((r) => ({ id: r.id + 1, ...next }));
   };
+  // Up to 1100px wide the assistant covers the screen, so going to another screen closes it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A new screen is the trigger.
+  useEffect(() => {
+    if (window.matchMedia?.("(max-width: 1100px)").matches) setAssistant(false);
+  }, [screen]);
   // A one-shot request for the Inbox's flow mode, from /inbox.
   const [flow, setFlow] = useState(0);
   const [shortcuts, setShortcuts] = useState(false);

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Goal, SavingsAccount, SavingsMovement } from "../../lib/savings";
 import type { ScreenProps } from "../workspace/shared";
@@ -262,6 +262,9 @@ it("creates an account from details only when designations fit the opening amoun
       goals: [{ name: "Laptop", kind: "finite", target: "900.00", opening_amount: "4.00" }],
     },
   });
+  // Once saved, the panel closes rather than reopening as the new account's details.
+  await act(async () => vi.mocked(p.save).mock.lastCall?.[1]({ uuid: "new" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("previews completion return and submits the displayed revision and amount", async () => {
