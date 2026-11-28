@@ -51,7 +51,7 @@ is cleared on explicit logout and does not survive closing or reloading the tab.
 The workspace shell has a sidebar grouped by job (This month: Home, Transactions
 inbox, Activity, Review; Planning: Plans, Projections; Balances: Savings,
 Investments, Debts, Giving; Recurring: Routines, Schedules; then Settings) and,
-below 760 px, the tabs Home, Inbox, Agent, Activity and More, which lists the
+below 760 px, the tabs Home, Inbox, Vicino, Activity and More, which lists the
 rest in the same groups. Every
 screen has its own hash address, such as `#/giving`. Home, Activity and Review share
 the month chosen in the top bar, kept in the address as `?m=YYYY-MM` when it is not
@@ -428,7 +428,7 @@ terminal from the repository root, with PostgreSQL running (in an orb:
    a duplicate charge. Its unapproved, uncleared dinner is not staged until it
    clears; `POST /fake/advance` clears it.
 
-8. Open the agent with **Agent** or `Ctrl/⌘ J`. With the stub model,
+8. Open Vicino, the built-in agent, with **Vicino** or `Ctrl/⌘ J`. With the stub model,
    messages containing "categorize" propose categories for the inbox, "spend"
    quotes the month's Review, and "receipt" with a `YYYY-MM-DD` date (or an
    attached image plus a date) drafts an entry; apply drafts from **Pending

@@ -71,7 +71,7 @@ const short = assistant(shortChat);
 const long = assistant(longChat);
 const agentOn = short.parameters;
 const openAgent: Story["play"] = async ({ canvasElement }) => {
-  await userEvent.click(await within(canvasElement).findByRole("button", { name: "Agent" }));
+  await userEvent.click(await within(canvasElement).findByRole("button", { name: "Vicino" }));
 };
 /** The layout is remembered on the device; seeding it is the state the owner returns to. */
 const LAYOUT = ["accanto.agent-width", "accanto.agent-full"];

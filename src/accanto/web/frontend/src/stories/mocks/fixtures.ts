@@ -5477,7 +5477,7 @@ export const apiKeys: Array<{
   },
 ] as Array<{ id: string; name: string; created_at: string; revoked_at: string | null }>;
 
-/** The agent is off until the owner turns it on in Settings. */
+/** Vicino is off until the owner turns it on in Settings. */
 export const agentSettings = {
   enabled: false,
   mode: "ask_first",

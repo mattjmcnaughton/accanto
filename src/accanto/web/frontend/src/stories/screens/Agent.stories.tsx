@@ -162,7 +162,7 @@ export const StreamingLongReply: Story = {
           style={{ position: "fixed", top: 12, right: 12 }}
           onClick={() => setOpen(true)}
         >
-          Agent
+          Vicino
         </button>
       );
     return (

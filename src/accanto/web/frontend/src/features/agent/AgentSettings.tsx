@@ -68,13 +68,13 @@ export function AgentSettings(p: ScreenProps) {
           <fieldset className="set-fields" disabled={p.busy}>
             <div className="setting">
               <div>
-                <label htmlFor="agent-enabled">Use the agent for this Entity</label>
+                <label htmlFor="agent-enabled">Use Vicino for this Entity</label>
                 <small id="agent-disclosure">
                   {current.provider}, up to {current.daily_message_cap} messages a day.
                   <Tip label="What the model receives">
                     Each message sends your message, any images you attach, and what the
-                    agent&apos;s tools read from this Entity, including notes, payees and names. API
-                    keys, source tokens, audit history and other Entities are never sent.
+                    Vicino&apos;s tools read from this Entity, including notes, payees and names.
+                    API keys, source tokens, audit history and other Entities are never sent.
                     Conversations are kept for {current.retention_days} days after the last message
                     or until you clear them; images are never stored.
                   </Tip>
@@ -92,10 +92,10 @@ export function AgentSettings(p: ScreenProps) {
               <div>
                 <legend>Agent mode</legend>
                 <small>
-                  Built-in agent and MCP clients
+                  Vicino and MCP clients
                   <Tip label="About agent mode">
-                    Applies to the built-in agent and to MCP clients using your API keys. Deleting a
-                    savings movement or a balance observation always waits for you.
+                    Applies to Vicino and to MCP clients using your API keys. Deleting a savings
+                    movement or a balance observation always waits for you.
                   </Tip>
                 </small>
               </div>
@@ -122,12 +122,12 @@ export function AgentSettings(p: ScreenProps) {
               <div>
                 <label htmlFor="agent-md">AGENT.md</label>
                 <small id="agent-md-help">
-                  Standing instructions for the agent.
+                  Standing instructions for Vicino and MCP clients.
                   <Tip label="About AGENT.md">
                     Such as “Sample Warehouse Club is groceries unless over $300”. They cannot
                     change what it may do, the mode, or the Entity. MCP clients can read them. To
                     write them by answering questions, choose Interview me for AGENT.md in a new
-                    agent conversation.
+                    conversation with Vicino.
                   </Tip>
                 </small>
               </div>

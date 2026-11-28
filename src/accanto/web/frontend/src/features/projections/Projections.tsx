@@ -194,7 +194,7 @@ export function Projections(
     <div className="card pad proj-interview">
       <div>
         <b>Work out your FIRE number</b>
-        <p className="note">Four short questions with the agent.</p>
+        <p className="note">Four short questions with Vicino.</p>
       </div>
       <button type="button" className="btn sm" disabled={p.busy} onClick={p.interview}>
         Interview me for my FIRE number

@@ -284,7 +284,7 @@ export function AgentPanel(p: AgentPanelProps) {
         show(loaded);
       } catch (issue) {
         if (!disposed)
-          setLoadError(issue instanceof Error ? issue.message : "Could not load the agent.");
+          setLoadError(issue instanceof Error ? issue.message : "Could not load Vicino.");
       }
     })();
     return () => {
@@ -419,7 +419,7 @@ export function AgentPanel(p: AgentPanelProps) {
       setLive({ ...turn });
     };
     setLive({ ...turn });
-    setAnnounce("The agent is replying.");
+    setAnnounce("Vicino is replying.");
     const controller = new AbortController();
     abort.current = controller;
     const handlers = {
@@ -674,14 +674,14 @@ export function AgentPanel(p: AgentPanelProps) {
         if (live) stop();
         else p.close();
       }}
-      aria-label="Agent"
+      aria-label="Vicino"
       style={{ "--agent-width": `${width}px` } as CSSProperties}
     >
       <div
         className="agent-resize"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize agent"
+        aria-label="Resize Vicino"
         aria-valuenow={width}
         aria-valuemin={WIDTH_MIN}
         aria-valuemax={clampWidth(Number.POSITIVE_INFINITY)}
@@ -739,7 +739,7 @@ export function AgentPanel(p: AgentPanelProps) {
       >
         {/* Title and Entity stack, so the actions keep one uncrowded row. */}
         <div className="agent-title">
-          <b>Agent</b>
+          <b>Vicino</b>
           <span className="agent-entity" title="This conversation is limited to this Entity">
             {p.entity.name}
           </span>
@@ -782,7 +782,7 @@ export function AgentPanel(p: AgentPanelProps) {
         <button
           type="button"
           className="icon-btn"
-          aria-label="Close agent"
+          aria-label="Close Vicino"
           aria-keyshortcuts="Escape"
           title="Close (Esc)"
           onClick={p.close}
@@ -792,7 +792,7 @@ export function AgentPanel(p: AgentPanelProps) {
       </header>
       {loadError && (
         <div className="banner bad" role="alert">
-          <span>Could not load the agent. {loadError}</span>
+          <span>Could not load Vicino. {loadError}</span>
           <button type="button" className="btn sm" onClick={() => setReload((x) => x + 1)}>
             Try again
           </button>
@@ -800,7 +800,7 @@ export function AgentPanel(p: AgentPanelProps) {
       )}
       {settings && !settings.enabled && (
         <div className="agent-off card pad">
-          <b>The agent is off for {p.entity.name}</b>
+          <b>Vicino is off for {p.entity.name}</b>
           <p>Turn it on in Settings.</p>
           <button type="button" className="btn pri sm" onClick={p.openSettings}>
             Open Settings
@@ -811,7 +811,7 @@ export function AgentPanel(p: AgentPanelProps) {
         <>
           <div className="agent-bar">
             {/* biome-ignore lint/a11y/useSemanticElements: The kit's segmented control is a button group. */}
-            <div className="seg-control agent-tabs" role="group" aria-label="Agent view">
+            <div className="seg-control agent-tabs" role="group" aria-label="Vicino view">
               <button type="button" aria-pressed={tab === "chat"} onClick={() => setTab("chat")}>
                 Conversation
               </button>
@@ -971,7 +971,7 @@ export function AgentPanel(p: AgentPanelProps) {
                     {/* Read only refuses the AGENT.md proposal, so the interview is hidden. */}
                     {settings.mode !== "read_only" && (
                       <div className="agent-interview card pad">
-                        <b>Teach the agent your conventions</b>
+                        <b>Teach Vicino your conventions</b>
                         <small className="note">Updates AGENT.md after you approve.</small>
                         <button
                           type="button"
@@ -1061,7 +1061,7 @@ export function AgentPanel(p: AgentPanelProps) {
             <textarea
               ref={input}
               aria-keyshortcuts="ArrowUp"
-              aria-label="Message the agent"
+              aria-label="Message Vicino"
               maxLength={4000}
               rows={1}
               value={text}
@@ -1270,7 +1270,7 @@ export function PendingCard({
       <b>{change.summary}</b>
       <small className="note">
         For {entityName} · Drafted by{" "}
-        {change.created_by_interface === "mcp" ? "an MCP client" : "the agent"} ·{" "}
+        {change.created_by_interface === "mcp" ? "an MCP client" : "Vicino"} ·{" "}
         {TOOL_LABEL(change.tool)}
       </small>
       {change.tool === "propose_agent_instructions" ? (

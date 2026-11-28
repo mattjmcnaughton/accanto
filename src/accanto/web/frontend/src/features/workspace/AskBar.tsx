@@ -101,7 +101,7 @@ export function AskBar({
       : [];
     const found = [...phrases, ...commands.filter((r) => fits(r.text))];
     if (!assistant) return found;
-    const free: Row = { kind: "ask", text: q, hint: "Ask the agent" };
+    const free: Row = { kind: "ask", text: q, hint: "Ask Vicino" };
     // A screen or command that matches wins Enter; otherwise the text is a question.
     return found.length ? [...found, free] : [free];
   }, [query, commands, assistant]);
@@ -230,7 +230,7 @@ export function AskBar({
                   ref={i === at ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
                 >
                   {r.kind === "ask" && <Icon name="chat" />}
-                  {r.kind === "ask" && r.hint === "Ask the agent" ? `Ask: ${r.text}` : r.text}
+                  {r.kind === "ask" && r.hint === "Ask Vicino" ? `Ask: ${r.text}` : r.text}
                   <small>
                     {"slash" in r && r.slash ? <span className="kbd">{r.slash}</span> : r.hint}
                   </small>
@@ -242,7 +242,7 @@ export function AskBar({
               Nothing matches "{query}".{" "}
               {assistant
                 ? "Try a screen name or a / command."
-                : "Turn on the agent in Settings to ask questions."}
+                : "Turn on Vicino in Settings to ask questions."}
             </div>
           )}
         </>

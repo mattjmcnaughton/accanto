@@ -206,7 +206,7 @@ it("sends free text from the Ask bar to the agent and runs / commands without it
   fireEvent.change(bar, { target: { value: "How much went to Example Bistro?" } });
   fireEvent.keyDown(bar, { key: "Enter" });
   await waitFor(() => expect(asked).toEqual(["How much went to Example Bistro?"]));
-  expect(screen.getByRole("complementary", { name: "Agent" })).toBeDefined();
+  expect(screen.getByRole("complementary", { name: "Vicino" })).toBeDefined();
 });
 it("gives the phone tabs to daily screens and groups the rest in More", async () => {
   const session = {
@@ -228,7 +228,7 @@ it("gives the phone tabs to daily screens and groups the rest in More", async ()
   expect(Array.from(bar.children, (tab) => tab.textContent)).toEqual([
     "Home",
     "Inbox",
-    "Agent",
+    "Vicino",
     "Activity",
     "More",
   ]);
@@ -236,8 +236,8 @@ it("gives the phone tabs to daily screens and groups the rest in More", async ()
   expect(tabs.getByRole("link", { name: "More" }).getAttribute("aria-current")).toBe("page");
   fireEvent.click(tabs.getByRole("link", { name: "Inbox" }));
   expect(navigate).toHaveBeenLastCalledWith("inbox", false, undefined);
-  fireEvent.click(tabs.getByRole("button", { name: "Agent" }));
-  expect(await screen.findByRole("complementary", { name: "Agent" })).toBeDefined();
+  fireEvent.click(tabs.getByRole("button", { name: "Vicino" }));
+  expect(await screen.findByRole("complementary", { name: "Vicino" })).toBeDefined();
   cleanup();
 
   render(<Workspace initial={session} signedOut={vi.fn()} screen="more" navigate={navigate} />);

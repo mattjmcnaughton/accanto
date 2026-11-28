@@ -142,17 +142,17 @@ it("blocks switching while an agent reply streams, and names the Entity in the p
   serve();
   render(<ProductionHome />);
   await screen.findByRole("combobox", { name: "Entity" });
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Agent" }));
-  const panel = screen.getByRole("complementary", { name: "Agent" });
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Vicino" }));
+  const panel = screen.getByRole("complementary", { name: "Vicino" });
   expect(within(panel).getByText("Synthetic Family")).toBeDefined();
-  const box = await within(panel).findByLabelText("Message the agent");
+  const box = await within(panel).findByLabelText("Message Vicino");
   fireEvent.change(box, { target: { value: "Hello" } });
   fireEvent.click(within(panel).getByRole("button", { name: "Send" }));
   await within(panel).findByRole("button", { name: "Stop" });
   fireEvent.change(screen.getByRole("combobox", { name: "Entity" }), {
     target: { value: PERSONAL },
   });
-  expect(await screen.findByText(/Wait for the agent's reply/)).toBeDefined();
+  expect(await screen.findByText(/Wait for Vicino's reply/)).toBeDefined();
   expect((screen.getByRole("combobox", { name: "Entity" }) as HTMLSelectElement).value).toBe(
     FAMILY,
   );

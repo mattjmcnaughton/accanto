@@ -518,7 +518,7 @@ it("discloses what the agent sends before the owner turns it on", async () => {
       save={save}
     />,
   );
-  const toggle = await screen.findByLabelText("Use the agent for this Entity");
+  const toggle = await screen.findByLabelText("Use Vicino for this Entity");
   expect(toggle).not.toBeChecked();
   expect(toggle).toHaveAccessibleDescription(/API keys, source tokens.*never sent/);
   expect(toggle).toHaveAccessibleDescription(/images are never stored/);
@@ -557,8 +557,8 @@ it("resizes from its edge within bounds and remembers the width and full screen"
     changed: vi.fn(),
   };
   const view = render(<AgentPanel {...props} />);
-  const panel = screen.getByRole("complementary", { name: "Agent" });
-  const handle = screen.getByRole("separator", { name: "Resize agent" });
+  const panel = screen.getByRole("complementary", { name: "Vicino" });
+  const handle = screen.getByRole("separator", { name: "Resize Vicino" });
   // The handle is on the left edge, so ArrowLeft widens from the 480px default.
   fireEvent.keyDown(handle, { key: "ArrowLeft" });
   fireEvent.keyDown(handle, { key: "ArrowLeft" });
@@ -572,7 +572,7 @@ it("resizes from its edge within bounds and remembers the width and full screen"
 
   view.unmount();
   render(<AgentPanel {...props} />);
-  expect(screen.getByRole("separator", { name: "Resize agent" })).toHaveAttribute(
+  expect(screen.getByRole("separator", { name: "Resize Vicino" })).toHaveAttribute(
     "aria-valuenow",
     "320",
   );
@@ -580,7 +580,7 @@ it("resizes from its edge within bounds and remembers the width and full screen"
     "aria-pressed",
     "true",
   );
-  await waitFor(() => expect(screen.getByText(/The agent is off/)).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText(/Vicino is off/)).toBeInTheDocument());
 });
 
 it("keeps the partial reply and puts the question back when the owner stops a reply, and closes on Escape only when nothing typed would be lost", async () => {
@@ -621,7 +621,7 @@ it("keeps the partial reply and puts the question back when the owner stops a re
       changed={vi.fn()}
     />,
   );
-  const box = await screen.findByRole("textbox", { name: "Message the agent" });
+  const box = await screen.findByRole("textbox", { name: "Message Vicino" });
   fireEvent.change(box, { target: { value: "Where did November go?" } });
   fireEvent.keyDown(box, { key: "Enter" });
   await screen.findByText("Partial answer");
@@ -733,7 +733,7 @@ it("sends on Enter and Shift+Enter, starts a new line at the caret on Alt or Ctr
     />,
   );
   const box = (await screen.findByRole("textbox", {
-    name: "Message the agent",
+    name: "Message Vicino",
   })) as HTMLTextAreaElement;
   fireEvent.change(box, { target: { value: "Groceries rent" } });
   // The new line goes where the caret is, replacing a selection, not at the end.
@@ -807,7 +807,7 @@ it("writes speech into the box as it is heard, sends nothing on its own, and hid
     />
   );
   render(panel);
-  const box = await screen.findByRole("textbox", { name: "Message the agent" });
+  const box = await screen.findByRole("textbox", { name: "Message Vicino" });
   const mic = screen.getByRole("button", { name: "Speak your message" });
   fireEvent.change(box, { target: { value: "Groceries:" } });
 
@@ -855,7 +855,7 @@ it("writes speech into the box as it is heard, sends nothing on its own, and hid
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 Version/27.0 Mobile/15E148 Safari/604.1",
   );
   render(panel);
-  await screen.findByRole("textbox", { name: "Message the agent" });
+  await screen.findByRole("textbox", { name: "Message Vicino" });
   expect(screen.queryByRole("button", { name: "Speak your message" })).toBeNull();
   cleanup();
   vi.restoreAllMocks();
@@ -866,7 +866,7 @@ it("writes speech into the box as it is heard, sends nothing on its own, and hid
   );
   vi.unstubAllGlobals();
   render(panel);
-  await screen.findByRole("textbox", { name: "Message the agent" });
+  await screen.findByRole("textbox", { name: "Message Vicino" });
   expect(screen.queryByRole("button", { name: "Speak your message" })).toBeNull();
 });
 

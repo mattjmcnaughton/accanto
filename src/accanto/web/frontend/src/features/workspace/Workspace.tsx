@@ -364,7 +364,7 @@ export function Workspace({
       return false;
     }
     if (streaming.current) {
-      setMessage("Wait for the agent's reply to finish before switching Entities.");
+      setMessage("Wait for Vicino's reply to finish before switching Entities.");
       return false;
     }
     return confirmInAppNavigation(
@@ -539,7 +539,7 @@ export function Workspace({
     { text: "Add activity", hint: "Action", slash: "/add", run: addActivity },
     {
       text: "Pending changes",
-      hint: "Agent",
+      hint: "Vicino",
       slash: "/pending",
       run: () => toAssistant({ tab: "pending" }),
     },
@@ -725,7 +725,7 @@ export function Workspace({
                 onClick={() => setAssistant((open) => !open)}
               >
                 <Icon name="chat" />
-                <span className="top-agent">Agent</span>
+                <span className="top-agent">Vicino</span>
               </button>
               <button type="button" className="btn pri" aria-keyshortcuts="N" onClick={addActivity}>
                 <Icon name="plus" />
@@ -927,7 +927,7 @@ export function Workspace({
             onClick={() => setAssistant((open) => !open)}
           >
             <Icon name="chat" />
-            Agent
+            Vicino
           </button>
           {link("activity", "Activity")}
           {link("more", "More")}
@@ -984,8 +984,8 @@ const Shortcuts = ({ close, reportBug }: { close: () => void; reportBug: boolean
     <div className="dlg-b">
       <div className="keys">
         {[
-          ["Ctrl K or ⌘ K", "Ask the agent, jump to a screen, or run a / command"],
-          ["Ctrl J or ⌘ J", "Open or close the agent"],
+          ["Ctrl K or ⌘ K", "Ask Vicino, jump to a screen, or run a / command"],
+          ["Ctrl J or ⌘ J", "Open or close Vicino"],
           ...(reportBug ? [["Ctrl . or ⌘ .", "Report a bug, idea or fix for this screen"]] : []),
           ["N", "Add activity"],
           ["[ and ]", "Previous and next month on Home, Activity and Review"],

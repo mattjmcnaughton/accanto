@@ -180,7 +180,7 @@ def test_agent_journey(tmp_path):
         )
 
     def ask(message):
-        browser("find", "label", "Message the agent", "fill", message)
+        browser("find", "label", "Message Vicino", "fill", message)
         button("Send", ".agent")
         until("!document.querySelector('.agent-log[aria-busy=true]')")
         until(
@@ -225,7 +225,7 @@ def test_agent_journey(tmp_path):
         until(f"document.querySelector('.side-user span')?.textContent === {ENTITY!r}")
 
         # The agent is off until the owner opts in, from Settings only.
-        button("Agent")
+        button("Vicino")
         until("!!document.querySelector('.agent .agent-off')")
         button("Open Settings", ".agent")
         until("document.title === 'Settings · Accanto'")

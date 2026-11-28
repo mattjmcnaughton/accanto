@@ -92,7 +92,7 @@ async def start_run(session, actor, entity_uuid, config):
         blocked = await _settings_allow(session, entity["id"])
         if blocked == "agent_disabled":
             raise RejectionError(
-                "agent_disabled", "Turn on the agent in Settings first.", 409
+                "agent_disabled", "Turn on Vicino in Settings first.", 409
             )
         if blocked == "read_only":
             raise RejectionError(
