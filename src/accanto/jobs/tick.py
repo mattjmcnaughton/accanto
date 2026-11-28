@@ -58,7 +58,7 @@ async def run_steps(steps: Sequence[TickStep], *, timeout: float) -> int:
 
 
 async def conversation_retention() -> dict[str, int]:
-    """Delete expired assistant conversations for everyone (TDD 08 retention)."""
+    """Delete expired agent conversations for everyone (TDD 08 retention)."""
     async with db.async_session() as session, session.begin():
         return {"deleted": await conversations.purge_expired(session)}
 

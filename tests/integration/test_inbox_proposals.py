@@ -3,7 +3,7 @@
 Synthetic data only. Covers the run's contract: it chunks every waiting item
 without a proposal, leaves unsure items with an empty proposal, records
 nothing, keeps existing proposals, and stops when its credential is revoked,
-the assistant is Read only, or the owner stops it.
+the agent is Read only, or the owner stops it.
 """
 
 import asyncio

@@ -600,7 +600,7 @@ async def run(args):
 
 
 async def enable_agent(sessions, owner, entity, mode):
-    """Turn the assistant on through its service, as a short-lived browser session.
+    """Turn the agent on through its service, as a short-lived browser session.
 
     Agent settings are browser-only over HTTP, so fixture tooling uses a fixture
     session that is revoked before returning. AGENT.md is synthetic guidance.
@@ -658,7 +658,7 @@ def main():
         "--agent",
         choices=("off", "read_only", "ask_first", "apply_directly"),
         default="off",
-        help="Turn the assistant on in this Agent mode when seeding.",
+        help="Turn the agent on in this Agent mode when seeding.",
     )
     args = parser.parse_args()
     try:

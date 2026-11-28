@@ -17,7 +17,7 @@ export const AGENT_MODES: Record<AgentMode, { label: string; help: string }> = {
   },
   apply_directly: {
     label: "Apply directly",
-    help: "Changes are recorded as soon as the assistant or an MCP client makes them.",
+    help: "Changes are recorded as soon as Vicino or an MCP client makes them.",
   },
 };
 export interface AgentSettings {
@@ -141,7 +141,7 @@ export const agent = {
 };
 
 const DROPPED = "The connection dropped before the reply finished.";
-const MALFORMED = "The assistant's reply didn't come through.";
+const MALFORMED = "Vicino's reply didn't come through.";
 /** Waits before each resume of a dropped reply; the server keeps the turn running meanwhile. */
 const RESUME_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
 /** Errors where the turn may still be running on the server, so resending its key resumes it. */

@@ -54,7 +54,7 @@ export const AddActivity: Story = {
   },
 };
 
-// The assistant turned on, with a synthetic conversation that answers new messages slowly.
+// The agent turned on, with a synthetic conversation that answers new messages slowly.
 const assistant = (seed: typeof shortChat) => {
   const api = agentApi(seed);
   return {
@@ -70,8 +70,8 @@ const assistant = (seed: typeof shortChat) => {
 const short = assistant(shortChat);
 const long = assistant(longChat);
 const agentOn = short.parameters;
-const openAssistant: Story["play"] = async ({ canvasElement }) => {
-  await userEvent.click(await within(canvasElement).findByRole("button", { name: "Assistant" }));
+const openAgent: Story["play"] = async ({ canvasElement }) => {
+  await userEvent.click(await within(canvasElement).findByRole("button", { name: "Vicino" }));
 };
 /** The layout is remembered on the device; seeding it is the state the owner returns to. */
 const LAYOUT = ["accanto.agent-width", "accanto.agent-full"];
@@ -84,37 +84,37 @@ const remembered = (values: Record<string, string>) => () => {
 };
 
 /** The docked panel; drag its left edge, or focus it and use the arrow keys, to resize. */
-export const AssistantOpen: Story = {
+export const AgentOpen: Story = {
   parameters: agentOn,
   beforeEach: () => {
     short.reset();
     return remembered({})();
   },
-  play: openAssistant,
+  play: openAgent,
 };
-export const AssistantWidened: Story = {
+export const AgentWidened: Story = {
   parameters: agentOn,
   beforeEach: remembered({ "accanto.agent-width": "640" }),
-  play: openAssistant,
+  play: openAgent,
 };
 /** The full-screen button fills the screen with the conversation and returns to the panel. */
-export const AssistantFullScreen: Story = {
+export const AgentFullScreen: Story = {
   parameters: agentOn,
   beforeEach: remembered({ "accanto.agent-full": "true" }),
-  play: openAssistant,
+  play: openAgent,
 };
 
 /**
  * A long conversation: send a message, then scroll up while the reply streams. The log stops
  * following while you read, Esc or Stop keeps what arrived, and the question stays in view.
  */
-export const AssistantLongConversation: Story = {
+export const AgentLongConversation: Story = {
   parameters: long.parameters,
   beforeEach: () => {
     long.reset();
     return remembered({})();
   },
-  play: openAssistant,
+  play: openAgent,
 };
 
 /** Ctrl K opens the Ask bar: suggested phrases, / commands, screens, and free text to ask. */

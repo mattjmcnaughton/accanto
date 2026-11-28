@@ -1,5 +1,5 @@
 /**
- * A stateful, synthetic assistant for stories: the conversation, and a reply that streams
+ * A stateful, synthetic agent for stories: the conversation, and a reply that streams
  * slowly over SSE with text, tool steps and more text, the way a real turn arrives. A turn
  * is stored only when it finishes, as on the server. Synthetic data only.
  */

@@ -70,7 +70,7 @@ as described below.
 The CLI waits only about 12 seconds for the port, and the b1.small Box imports
 Python roughly three times slower than an orb. So startup does not import the
 assistant (pydantic-ai, openai) or MCP (fastmcp, mcp) stacks. They load on the
-first assistant request and the first `/mcp` request, and
+first agent request and the first `/mcp` request, and
 `tests/unit/test_app.py` fails if startup imports them again.
 
 Migrate **before** deploying an application version that needs a new schema.

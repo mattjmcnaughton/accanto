@@ -1,4 +1,4 @@
-"""Assistant conversations: several per User and Entity (TDD 08).
+"""Agent conversations: several per User and Entity (TDD 08).
 
 Archive hides a conversation; retention hard-deletes any conversation, archived
 or not, once it expires 30 days after its latest turn.

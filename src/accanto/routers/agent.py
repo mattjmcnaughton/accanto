@@ -43,7 +43,7 @@ def sessions_of(request: Request):
 def turns(request: Request) -> "AgentTurns":
     state = request.app.state
     if getattr(state, "agent_turns", None) is None:
-        # Loaded on the first assistant request: pydantic-ai costs seconds of CPU
+        # Loaded on the first agent request: pydantic-ai costs seconds of CPU
         # on the Box, longer than a deploy waits for the port.
         from accanto.services.agent import AgentTurns
 
@@ -135,7 +135,7 @@ async def dismiss_pending(
     )
 
 
-# Assistant conversations (TDD 08): several per User and Entity. Archive hides one;
+# Agent conversations (TDD 08): several per User and Entity. Archive hides one;
 # retention deletes it 30 days after its latest turn.
 @router.get("/conversations")
 async def list_conversations(entity_id: UUID, request: Request, actor: BrowserToken):

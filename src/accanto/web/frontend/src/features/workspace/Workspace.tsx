@@ -166,7 +166,7 @@ export function Workspace({
   const approved = useRef<{ to: Screen; month: string; keep: boolean } | null>(null);
   const [palette, setPalette] = useState(false);
   const [assistant, setAssistant] = useState(false);
-  /** The Ask bar's latest request to the assistant panel: a question or a tab to show. */
+  /** The Ask bar's latest request to the agent panel: a question or a tab to show. */
   const [request, setRequest] = useState<{ id: number; ask?: string; tab?: "pending" }>({ id: 0 });
   const toAssistant = (next: { ask?: string; tab?: "pending" }) => {
     setAssistant(true);
@@ -354,7 +354,7 @@ export function Workspace({
   }
   /**
    * Switching Entities drops this workspace's tab memory: retained Plan drafts, an unconfirmed
-   * write and the month. It waits for an in-flight save or assistant reply instead of cutting
+   * write and the month. It waits for an in-flight save or agent reply instead of cutting
    * them off, and asks before discarding unsaved input.
    */
   function canSwitch(): boolean {
@@ -364,7 +364,7 @@ export function Workspace({
       return false;
     }
     if (streaming.current) {
-      setMessage("Wait for the assistant's reply to finish before switching Entities.");
+      setMessage("Wait for Vicino's reply to finish before switching Entities.");
       return false;
     }
     return confirmInAppNavigation(
@@ -539,7 +539,7 @@ export function Workspace({
     { text: "Add activity", hint: "Action", slash: "/add", run: addActivity },
     {
       text: "Pending changes",
-      hint: "Assistant",
+      hint: "Vicino",
       slash: "/pending",
       run: () => toAssistant({ tab: "pending" }),
     },
@@ -725,7 +725,7 @@ export function Workspace({
                 onClick={() => setAssistant((open) => !open)}
               >
                 <Icon name="chat" />
-                <span className="top-agent">Assistant</span>
+                <span className="top-agent">Vicino</span>
               </button>
               <button type="button" className="btn pri" aria-keyshortcuts="N" onClick={addActivity}>
                 <Icon name="plus" />
@@ -927,7 +927,7 @@ export function Workspace({
             onClick={() => setAssistant((open) => !open)}
           >
             <Icon name="chat" />
-            Assistant
+            Vicino
           </button>
           {link("activity", "Activity")}
           {link("more", "More")}
@@ -984,8 +984,8 @@ const Shortcuts = ({ close, reportBug }: { close: () => void; reportBug: boolean
     <div className="dlg-b">
       <div className="keys">
         {[
-          ["Ctrl K or ⌘ K", "Ask the assistant, jump to a screen, or run a / command"],
-          ["Ctrl J or ⌘ J", "Open or close the assistant"],
+          ["Ctrl K or ⌘ K", "Ask Vicino, jump to a screen, or run a / command"],
+          ["Ctrl J or ⌘ J", "Open or close Vicino"],
           ...(reportBug ? [["Ctrl . or ⌘ .", "Report a bug, idea or fix for this screen"]] : []),
           ["N", "Add activity"],
           ["[ and ]", "Previous and next month on Home, Activity and Review"],

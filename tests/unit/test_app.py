@@ -20,7 +20,7 @@ def client(tmp_path, monkeypatch):
 
 def test_startup_does_not_import_the_agent_or_mcp_stack():
     # A deploy waits about 12 s for the port, and these imports take seconds of CPU
-    # on the Box; the assistant and /mcp load them on their first request.
+    # on the Box; the agent and /mcp load them on their first request.
     # A fresh interpreter, because other tests import them into this one.
     heavy = ["pydantic_ai", "openai", "fastmcp", "mcp"]
     loaded = subprocess.run(

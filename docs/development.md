@@ -51,7 +51,7 @@ is cleared on explicit logout and does not survive closing or reloading the tab.
 The workspace shell has a sidebar grouped by job (This month: Home, Transactions
 inbox, Activity, Review; Planning: Plans, Projections; Balances: Savings,
 Investments, Debts, Giving; Recurring: Routines, Schedules; then Settings) and,
-below 760 px, the tabs Home, Inbox, Assistant, Activity and More, which lists the
+below 760 px, the tabs Home, Inbox, Vicino, Activity and More, which lists the
 rest in the same groups. Every
 screen has its own hash address, such as `#/giving`. Home, Activity and Review share
 the month chosen in the top bar, kept in the address as `?m=YYYY-MM` when it is not
@@ -61,7 +61,7 @@ creates one; on phones the top bar names the current Entity in full and tapping 
 lists the User's Entities. The last-used Entity ID is kept in browser storage. Add activity in the top bar opens the entry dialog from
 any screen. Keys: Ctrl/⌘ K opens the Ask bar, which jumps to a screen, runs a / command
 (`/inbox`, `/left`, `/month`, `/pending`, `/add`) without the model, or sends other text
-to the assistant; N adds activity, [ and ] change the month, J and K move through rows,
+to the agent; N adds activity, [ and ] change the month, J and K move through rows,
 and ? lists the shortcuts. Edit forms open in dialogs; a failed save's recovery
 notice appears inside the open dialog. The theme choice lasts until reload.
 Save a draft before saving an
@@ -331,7 +331,7 @@ PostgreSQL; it does not establish compatibility with any hosted client.
 
 ## Built-in agent (TDD 03)
 
-The sidebar assistant is off until an Entity opts in from **Settings → Agent**.
+The built-in agent is off until an Entity opts in from **Settings → Agent**.
 Its backend needs `AGENT_MODEL` and, for a real model, `OPENROUTER_API_KEY`:
 
 - `AGENT_MODEL=stub` selects the deterministic test model
@@ -353,7 +353,7 @@ carry operation and tool names, timings, token counts and error codes; never
 prompts, replies, tool results or images. `tests/conftest.py` sets
 `ALLOW_MODEL_REQUESTS = False`, so no test reaches a provider by accident.
 
-## Demo: synthetic YNAB data and the assistant
+## Demo: synthetic YNAB data and the agent
 
 Everything below is loopback-only and synthetic: a fixture workspace, the fake
 YNAB server, the local OIDC fixture and either the stub model or a real model
@@ -362,7 +362,7 @@ never one signed in to a real workspace. Run each long-lived command in its own
 terminal from the repository root, with PostgreSQL running (in an orb:
 `127.0.0.1:5433`, user and password `postgres`).
 
-1. Seed a synthetic Entity for the fixture identity, with the assistant on in
+1. Seed a synthetic Entity for the fixture identity, with the agent on in
    Ask first (omit `--agent` to show the opt-in in Settings instead):
 
    ```sh
@@ -428,7 +428,7 @@ terminal from the repository root, with PostgreSQL running (in an orb:
    a duplicate charge. Its unapproved, uncleared dinner is not staged until it
    clears; `POST /fake/advance` clears it.
 
-8. Open the assistant with **Assistant** or `Ctrl/⌘ J`. With the stub model,
+8. Open Vicino, the built-in agent, with **Vicino** or `Ctrl/⌘ J`. With the stub model,
    messages containing "categorize" propose categories for the inbox, "spend"
    quotes the month's Review, and "receipt" with a `YYYY-MM-DD` date (or an
    attached image plus a date) drafts an entry; apply drafts from **Pending

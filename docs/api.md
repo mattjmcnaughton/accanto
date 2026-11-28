@@ -785,7 +785,7 @@ It takes no Idempotency-Key: a retry after a lost reply is 404, the same outcome
 
 Under the Entity lock, in one transaction: members are removed, the Transaction
 provider token is erased, connected sources are disconnected, active job runs are
-cancelled and every person's assistant conversations in it are deleted. Plans,
+cancelled and every person's agent conversations in it are deleted. Plans,
 activity, balances, inbox, schedules, routines and other records stay stored but
 unreachable (soft deletion), and audit history is never changed: the delete adds
 `delete_entity`, `remove_member`, `edit_transaction_provider` and
@@ -817,7 +817,7 @@ need a signed-in browser session; API keys get `403 browser_session_required`.
 - `DELETE /api/entities/{id}/members/{member_id}` removes one (owner), or the
   caller's own row (a member leaving, which returns `{"left": true}`);
   `404 member_not_found` when it is already gone. The member's next request to
-  the Entity, including replaying an assistant reply, is `404 entity_not_found`.
+  the Entity, including replaying an agent reply, is `404 entity_not_found`.
 
 Each add or remove writes an audit record (`add_member` / `remove_member`); every
 other write records the acting User as before, so the history shows which person
@@ -915,7 +915,7 @@ omission). `get_plan` shows `rises_with_inflation` on fixed-cost lines. They fol
 Ask first drafts a Pending change, Apply directly records them, audited as `mcp`
 or `agent`. Everything else in Settings is sensitive and browser-session only;
 API keys get `403 browser_session_required` and no tool reaches it: the Agent
-mode, assistant enablement and `PUT /agent/settings` (AGENT.md may only be
+mode, agent enablement and `PUT /agent/settings` (AGENT.md may only be
 proposed, see below), the YNAB token (`/transaction-provider`) and source setup
 (plans, connect, account selection, disconnect), API keys (`/api/keys`), and
 sign-in and sessions. An
@@ -1109,7 +1109,7 @@ the text when applied; an applied draft based on an older revision is
 | --- | --- | --- |
 | GET | `/agent/instructions` | `{instructions, revision}`; `revision` is 0 before anything was saved |
 
-## Assistant conversations
+## Agent conversations
 
 Browser session only, like every `/agent` route: API keys are refused. Each User
 has several conversations per Entity ([TDD 08](tdds/08-assistant-conversation-history.md)).
@@ -1172,7 +1172,7 @@ point it at the fake server in `tests/fakes/ynab_server.py`.
 | POST | `/sources/{source_id}/sync` | Fetch changes since the stored cursor and stage the cleared ones; returns counts (`added`, `changed`, `removed`, `conflicts`, `unchanged`, `ignored`, and `uncleared`: new transactions not staged because they are still uncleared). Records nothing |
 | POST | `/sources/{source_id}/sync-and-propose` | The sync above, then starts the proposal run below. Returns the sync result plus `proposals` (the run view) and `proposal_error` (`{code, message}` when the run cannot start, such as `agent_disabled` or `read_only`; the sync still stands). The MCP has no counterpart: an MCP agent calls `sync_source`, then proposes with `set_proposals` |
 | GET | `/inbox?status=&month=YYYY-MM-01&source=&proposed=&limit=` | Staged transactions (default: all but removed), oldest first, with source facts, proposal, rejections and revision; `proposed=true` keeps only items with a proposal, `false` only items without one; `limit` (1–500) returns the first items, to work in chunks |
-| POST | `/inbox/proposal-run` | `202`; starts the built-in agent's proposal run over every waiting item without a proposal, or returns the active run. Records nothing. Needs the assistant on and an Agent mode other than Read only (`agent_disabled`, `read_only`); a browser session or API key (`proposal_run_credential` otherwise) |
+| POST | `/inbox/proposal-run` | `202`; starts the built-in agent's proposal run over every waiting item without a proposal, or returns the active run. Records nothing. Needs the agent on and an Agent mode other than Read only (`agent_disabled`, `read_only`); a browser session or API key (`proposal_run_credential` otherwise) |
 | GET | `/inbox/proposal-run` | `{run, waiting, proposed, needs_you, chunk, blocked}`: the latest run (`state` queued, running, succeeded, failed or cancelled; `steps`; `counts` proposed, needs_you, failed; `error_code`) and the waiting items' proposal counts; `blocked` is `agent_disabled` or `read_only` when no run can start now, else null |
 | DELETE | `/inbox/proposal-run` | Stops the active run; proposals it set stay |
 | GET | `/inbox/{item_id}` | One staged transaction |
@@ -1185,7 +1185,7 @@ point it at the fake server in `tests/fakes/ynab_server.py`.
 | POST | `/inbox/{item_id}/undo` | `{expected_revision}`; soft-deletes the recorded entry through its normal delete command; the item waits again |
 | POST | `/inbox/skip`, `/inbox/unskip`, `/inbox/undo` | `{items: [{item_id, expected_revision}]}` (up to 200); the batch form of the commands above. Each item is its own write under the request's `Idempotency-Key`, so one rejection keeps the rest; per-item outcomes `{item_id, ok, item?, entry?, error?}` |
 | POST | `/inbox/{item_id}/resolve` | `{expected_revision, resolution: "keep" \| "delete"}` for a conflict |
-| PUT | `/inbox/{item_id}/note` | `{expected_revision, note}` (up to 1000 characters; `""` clears it); the owner's note on a waiting or ignored item. Returns the item with `note` and `noted_at`. A recorded item's note is on its actual entry (`inbox_status` here). Agents (the built-in assistant and MCP) cannot write it: `owner_note`, 403 |
+| PUT | `/inbox/{item_id}/note` | `{expected_revision, note}` (up to 1000 characters; `""` clears it); the owner's note on a waiting or ignored item. Returns the item with `note` and `noted_at`. A recorded item's note is on its actual entry (`inbox_status` here). Agents (the built-in agent and MCP) cannot write it: `owner_note`, 403 |
 | PUT | `/inbox/note` | `{note, items: [{item_id, expected_revision}]}` (up to 200); the same note on each item, each its own write; per-item outcomes `{item_id, ok, item?, error?}` |
 
 A **proposal** (and a record `completion`) is any subset of `category`

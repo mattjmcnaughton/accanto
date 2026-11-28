@@ -12,7 +12,7 @@ validates references and dry-runs the record checks. Nothing is recorded.
   shows as "Needs you" in the Inbox.
 - Each step acts as the owner through the session or API key that started the
   run, re-checked every step, under the `agent` interface. Signing out, a
-  revoked key, the assistant turned off or Read only stops the run with a code.
+  revoked key, the agent turned off or Read only stops the run with a code.
 - A step is safe to repeat: it only takes items still without a proposal, and
   each write's idempotency key names the run, item and revision.
 """
@@ -92,7 +92,7 @@ async def start_run(session, actor, entity_uuid, config):
         blocked = await _settings_allow(session, entity["id"])
         if blocked == "agent_disabled":
             raise RejectionError(
-                "agent_disabled", "Turn on the assistant in Settings first.", 409
+                "agent_disabled", "Turn on Vicino in Settings first.", 409
             )
         if blocked == "read_only":
             raise RejectionError(

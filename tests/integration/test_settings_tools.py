@@ -243,7 +243,7 @@ async def scenario():
             assert kept["status"] == "recorded"
             assert (await call("get_settings"))["default_return_percent"] == "5.50"
 
-            # The built-in assistant has the same tools under the same mode.
+            # The built-in agent has the same tools under the same mode.
             sidebar = ToolContext(sessions, owner.acting_as("agent"))
             await set_mode("ask_first")
             spec = TOOLS["save_fire_assumptions"]

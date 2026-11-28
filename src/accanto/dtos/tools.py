@@ -1630,7 +1630,7 @@ class AgentInstructions(Output):
     """The Entity's AGENT.md: the owner's standing instructions (trusted)."""
 
     instructions: str
-    # 0 before AGENT.md (or any assistant setting) was first saved.
+    # 0 before AGENT.md (or any agent setting) was first saved.
     revision: int
 
 

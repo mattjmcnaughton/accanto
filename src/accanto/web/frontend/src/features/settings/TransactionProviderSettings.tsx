@@ -12,7 +12,7 @@ import { type ScreenProps, useLoad } from "../workspace/shared";
 
 /**
  * Where imported transactions come from. The token is posted once, stored encrypted and never
- * shown again; the assistant and MCP clients cannot read or change it (PRD AG-02, AG-05).
+ * shown again; the agent and MCP clients cannot read or change it (PRD AG-02, AG-05).
  */
 export function TransactionProviderSettings(
   p: ScreenProps & {
@@ -116,7 +116,7 @@ export function TransactionProviderSettings(
                       : "Create one in YNAB under Account Settings → Developer Settings."}
                     <Tip label="How the token is kept">
                       Checked with {name}, stored encrypted and used only to read transactions. It
-                      is never shown again or given to an assistant.
+                      is never shown again or given to an agent.
                     </Tip>
                   </small>
                 </div>

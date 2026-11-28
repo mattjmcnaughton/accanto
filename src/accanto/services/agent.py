@@ -187,7 +187,7 @@ class AgentTurns:
             settings = await agent_settings.current(session, entity["id"])
             if not settings["enabled"]:
                 raise RejectionError(
-                    "agent_disabled", "Turn on the assistant in Settings first.", 409
+                    "agent_disabled", "Turn on Vicino in Settings first.", 409
                 )
             day_start = datetime.now(UTC) - timedelta(days=1)
             sent = await conversations.owner_messages_since(
@@ -196,7 +196,7 @@ class AgentTurns:
             if sent >= self.config.agent_daily_message_cap:
                 raise RejectionError(
                     "daily_cap_reached",
-                    "The assistant's daily message limit is reached. Try tomorrow.",
+                    "Vicino's daily message limit is reached. Try tomorrow.",
                     429,
                 )
             row = (
@@ -227,7 +227,7 @@ class AgentTurns:
             )
         if self.replies.locked():
             raise RejectionError(
-                "agent_busy", "The assistant is busy. Try again in a moment.", 429
+                "agent_busy", "Vicino is busy. Try again in a moment.", 429
             )
         until = time.monotonic() + self.turn_limit
         self.in_flight[claim] = until

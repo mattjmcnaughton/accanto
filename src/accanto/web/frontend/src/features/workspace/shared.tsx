@@ -78,7 +78,7 @@ export const composing = (event: { nativeEvent: KeyboardEvent }) =>
 
 /**
  * One owner for the keyboard: a screen's single-key shortcuts stand back while a dialog is open
- * or while focus is in a region that owns its keys, such as the assistant panel. Without this,
+ * or while focus is in a region that owns its keys, such as the agent panel. Without this,
  * a key pressed on a button in the panel acted on the screen behind it.
  */
 export const keysBelongElsewhere = (target: EventTarget | null) =>
