@@ -20,7 +20,7 @@ needs to read financial rows, and none should.
 | Deploy target | `.amp/box-deploy.json` | Box, deployment name, branch and custom domain `accanto.mattjmcnaughton.com`; the `onamp.dev` URL redirects there. |
 | Database | Neon project `accanto` | `accanto_owner` runs migrations and never reaches the Box. `accanto_app` is the restricted runtime login in the Box's `DATABASE_URL`. |
 | Sign-in | Auth0 application "Accanto" | Callback `<deployment URL>/api/auth/callback`. |
-| Access | Public URL | Accanto's Auth0 sign-in, email allowlist and provisioned users are the only gate; only login and health endpoints answer without credentials. Amp `--private` was removed: when its access lapses it redirects API requests, which the app's `fetch` refuses. |
+| Access | Public URL | Accanto's Auth0 sign-in, email allowlist and provisioned users are the only gate; only login, health and Request access (`POST /api/access-requests`) answer without credentials. Amp `--private` was removed: when its access lapses it redirects API requests, which the app's `fetch` refuses. |
 
 Background job runs ([TDD 11](../tdds/11-background-jobs.md)) advance inside the
 `web` service. The `jobs` service runs the scheduled tick; to run one now, use
@@ -142,10 +142,18 @@ is not configured: the issuer, origin, client ID or CSRF secret is missing or
 invalid.
 
 After the redirect, a refused person lands back on the sign-in page with
-`?refused=not_invited` ("This email isn't invited yet"): the issuer differs, the
+`?refused=not_invited` ("Not in the beta yet", with the Request access form): the issuer differs, the
 email is not verified, or it is not in `OIDC_ALLOWED_EMAILS`.
 
 ### Adding a new person
+
+People ask through the landing page's Request access form. List the requests on
+the Box (prints email and time, oldest first; it is an operator terminal, so the
+emails stay out of logs):
+
+```sh
+python -m accanto.access_requests
+```
 
 The only manual step is the allowlist:
 

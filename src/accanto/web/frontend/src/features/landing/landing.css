@@ -1,0 +1,233 @@
+/* The signed-out landing page (TDD 25). */
+.ld {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.ld-top {
+  padding: 18px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ld-wrap {
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 0 20px;
+  outline: none;
+}
+.ld-hero {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 48px;
+  align-items: center;
+  padding: 48px 0 64px;
+}
+.ld-hero .h1 {
+  font-size: 44px;
+  line-height: 1.08;
+}
+.ld-hero .sub {
+  font-size: 18px;
+  margin-top: 16px;
+}
+.ld-beta {
+  margin-bottom: 14px;
+  background: var(--good-bg);
+  color: var(--good);
+  font-weight: 600;
+}
+.ld-notice {
+  margin-top: 16px;
+}
+.ld-cta {
+  display: grid;
+  gap: 10px;
+  margin-top: 28px;
+}
+.ld-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: min(440px, 100%);
+}
+.ld-form .input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  font-size: 16px;
+  padding: 10px 14px;
+}
+.ld-form .btn {
+  padding: 11px 18px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.ld-form .err {
+  flex-basis: 100%;
+}
+.ld-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.ld-sent {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--good-bg);
+  color: var(--good);
+  width: min(440px, 100%);
+}
+.ld-preview {
+  margin: 0;
+  padding: 22px;
+  display: grid;
+  gap: 14px;
+  box-shadow: var(--pop);
+}
+.ld-me {
+  justify-self: end;
+  max-width: 80%;
+  background: var(--brand);
+  color: var(--brand-ink);
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+}
+.ld-me.sm {
+  font-size: 14px;
+}
+.ld-bot {
+  display: grid;
+  gap: 10px;
+  font-size: 15px;
+}
+.ld-who {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.ld-who .mark,
+.ld-ans .mark {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.ld-pend {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--wash);
+  border: 1px dashed var(--line);
+}
+.ld-pend > span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ld-acts {
+  gap: 6px;
+}
+.ld-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--c);
+  flex: none;
+}
+.ld-sec {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 64px;
+}
+.ld-h2 {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.ld-feats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.ld-feat {
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.ld-ans {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 15px;
+}
+.ld-ans .mark {
+  margin-top: 2px;
+}
+.ld-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+.ld-table th,
+.ld-table td {
+  width: 50%;
+  text-align: left;
+  padding: 12px 18px;
+  vertical-align: top;
+}
+.ld-table th {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink3);
+  border-bottom: 1px solid var(--line);
+}
+.ld-table tr + tr td {
+  border-top: 1px solid var(--line);
+}
+.ld-table td:first-child {
+  color: var(--ink2);
+}
+.ld-table td:last-child {
+  font-weight: 600;
+}
+.ld-end {
+  text-align: center;
+  padding: 56px 20px 64px;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  border-top: 1px solid var(--line);
+}
+.ld-end .h1 {
+  font-size: 30px;
+}
+.ld-end .ld-form {
+  justify-content: center;
+}
+@media (max-width: 860px) {
+  .ld-hero {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 24px 0 40px;
+  }
+  .ld-hero .h1 {
+    font-size: 34px;
+  }
+  .ld-hero .sub {
+    font-size: 16px;
+  }
+  .ld-feats {
+    grid-template-columns: 1fr;
+  }
+}
