@@ -43,7 +43,7 @@ export type CreateRequest =
    * named only, is opened today with nothing in it and the goal inside it.
    */
   | { kind: "saving_goal"; name: string; account: SavingsAccount | { name: string } }
-  /** A new line in this Plan's draft, sent with the draft's revision. */
+  /** A new line in this Plan's draft, sent with the draft's revision; it may pay a debt. */
   | {
       kind: "fixed_cost";
       name: string;
@@ -51,6 +51,7 @@ export type CreateRequest =
       draft: PlanRevision;
       amount: string;
       frequency: Frequency;
+      debtAccountId?: UUID;
     };
 
 /** A goal needs its savings account and a fixed cost its Plan and planned amount; the rest a name. */
@@ -97,6 +98,7 @@ export function createSpec(entityId: UUID, request: CreateRequest): WriteSpec<un
               name,
               amount: request.amount.trim(),
               frequency: request.frequency,
+              link: request.debtAccountId,
             },
           ],
           request.draft.revision,
