@@ -1,7 +1,7 @@
 FROM node:22-slim AS frontend
 RUN npm install -g pnpm@11.21.0
 WORKDIR /frontend
-COPY src/accanto/web/frontend/package.json src/accanto/web/frontend/pnpm-lock.yaml src/accanto/web/frontend/pnpm-workspace.yaml src/accanto/web/frontend/.npmrc ./
+COPY src/accanto/web/frontend/package.json src/accanto/web/frontend/pnpm-lock.yaml src/accanto/web/frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY src/accanto/web/frontend/ ./
 RUN pnpm build
