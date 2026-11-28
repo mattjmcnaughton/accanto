@@ -1534,7 +1534,7 @@ function AccountDetails({
 function Remainder({ value }: { value: number | null }) {
   return (
     <output className={value !== null && value < 0 ? "sv-remainder bad" : "sv-remainder"}>
-      Unallocated opening {value === null ? "—" : money(value)}
+      Not in a goal {value === null ? "—" : money(value)}
     </output>
   );
 }

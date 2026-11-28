@@ -245,7 +245,7 @@ it("creates an account from details only when designations fit the opening amoun
   fireEvent.change(within(details).getByLabelText("Opening designation"), {
     target: { value: "10.01" },
   });
-  expect(within(details).getByText("Unallocated opening −$0.01")).toBeTruthy();
+  expect(within(details).getByText("Not in a goal −$0.01")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(p.save).not.toHaveBeenCalled();
   fireEvent.change(within(details).getByLabelText("Opening designation"), {

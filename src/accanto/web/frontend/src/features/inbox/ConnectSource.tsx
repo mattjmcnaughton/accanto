@@ -9,6 +9,22 @@ import {
 import { Wait } from "../../ui";
 import { useLoad } from "../workspace/shared";
 
+/** YNAB's account types, as YNAB shows them. */
+const ACCOUNT_TYPES: Record<string, string> = {
+  checking: "Checking",
+  savings: "Savings",
+  cash: "Cash",
+  creditCard: "Credit card",
+  lineOfCredit: "Line of credit",
+  otherAsset: "Other asset",
+  otherLiability: "Other liability",
+  mortgage: "Mortgage",
+  autoLoan: "Auto loan",
+  studentLoan: "Student loan",
+  personalLoan: "Personal loan",
+  medicalDebt: "Medical debt",
+  otherDebt: "Other debt",
+};
 interface Plan {
   id: string;
   name: string;
@@ -80,7 +96,7 @@ export function ConnectSource({
       setChosen(new Set(rows.filter((a) => a.selected).map((a) => a.id)));
     });
   const loadPlans = () =>
-    step("Finding plans…", async () => {
+    step("Finding budgets…", async () => {
       const found = await browserCall<Plan[]>(credentials, `${root}/ynab/plans`, "GET");
       setPlans(found);
       setPlan(found.find((p) => p.currency === "USD")?.id ?? "");
@@ -178,7 +194,10 @@ export function ConnectSource({
                         setChosen(next);
                       }}
                     />{" "}
-                    {a.name} <small className="note">{a.on_budget ? a.type : "tracking"}</small>
+                    {a.name}{" "}
+                    <small className="note">
+                      {a.on_budget ? (ACCOUNT_TYPES[a.type] ?? a.type) : "Tracking, off budget"}
+                    </small>
                   </label>
                 ))}
               </div>
@@ -220,19 +239,19 @@ export function ConnectSource({
         });
       }}
     >
-      <b>Connect a YNAB plan</b>
+      <b>Connect a YNAB budget</b>
       {progress}
       {plans && (
         <fieldset disabled={Boolean(busy)} className="ix-connect-fields">
           <label>
-            <span>Plan</span>
+            <span>Budget</span>
             <select
               className="input"
               required
               value={plan}
               onChange={(event) => setPlan(event.target.value)}
             >
-              <option value="">Choose a plan</option>
+              <option value="">Choose a budget</option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id} disabled={p.currency !== "USD"}>
                   {p.name}
@@ -254,14 +273,14 @@ export function ConnectSource({
             />
           </label>
           <button type="submit" className="btn pri sm">
-            Connect this plan
+            Connect this budget
           </button>
         </fieldset>
       )}
       {problem}
       {!plans && !busy && (
         <button type="button" className="btn sm" onClick={() => void loadPlans()}>
-          Find plans again
+          Find budgets again
         </button>
       )}
     </form>

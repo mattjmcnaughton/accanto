@@ -1170,7 +1170,7 @@ def build_agent_instructions(args: t.ProposeAgentInstructions):
                 "expected_revision": args.expected_revision,
             },
         ),
-        "Update AGENT.md, the agent's standing instructions",
+        "Update the agent's instructions",
     )
 
 

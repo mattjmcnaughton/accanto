@@ -69,7 +69,7 @@ interface Turn {
 
 /** Starts the AGENT.md interview; the agent's instructions say how it runs. */
 export const INTERVIEW_PROMPT =
-  "Interview me to write my AGENT.md: ask one question at a time, then propose the text.";
+  "Interview me to write my standing instructions for you: ask one question at a time, then propose the text.";
 const TOOL_LABEL = (name: string) => name.split("_").join(" ");
 /** What each read tool looks at, in plain words; other tools fall back to their name. */
 const LOOKS_AT: Record<string, string> = {
@@ -91,7 +91,7 @@ const LOOKS_AT: Record<string, string> = {
   get_inbox_item: "an inbox item",
   list_sources: "transaction sources",
   list_pending_changes: "pending changes",
-  get_agent_instructions: "your AGENT.md",
+  get_agent_instructions: "your instructions",
   get_settings: "your Entity settings",
 };
 /** Tools whose saved result changes the Entity's name, time zone or today. */
@@ -1044,14 +1044,14 @@ export function AgentPanel(p: AgentPanelProps) {
                     {settings.mode !== "read_only" && (
                       <div className="agent-interview card pad">
                         <b>Teach Vicino your conventions</b>
-                        <small className="note">Updates AGENT.md after you approve.</small>
+                        <small className="note">Updates your instructions after you approve.</small>
                         <button
                           type="button"
                           className="btn sm"
                           disabled={p.busy}
                           onClick={() => void send(INTERVIEW_PROMPT, [])}
                         >
-                          Interview me for AGENT.md
+                          Interview me for instructions
                         </button>
                       </div>
                     )}
@@ -1349,7 +1349,7 @@ export function PendingCard({
         <div className="agent-md-draft">
           <Markdown text={plain(input.instructions)} />
           <small className="note">
-            Replaces AGENT.md as of revision {plain(input.expected_revision)}.
+            Replaces your instructions as of revision {plain(input.expected_revision)}.
           </small>
         </div>
       ) : editable ? (

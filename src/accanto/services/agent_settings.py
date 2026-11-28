@@ -64,7 +64,7 @@ async def write_agent_settings(session, entity, payload, audit):
         )
     if len(payload["instructions"]) > MAX_INSTRUCTIONS:
         raise RejectionError(
-            "invalid_settings", "AGENT.md is limited to 20,000 characters.", 422
+            "invalid_settings", "Instructions are limited to 20,000 characters.", 422
         )
     before = await current(session, entity["id"])
     check_revision(before, payload["expected_revision"])

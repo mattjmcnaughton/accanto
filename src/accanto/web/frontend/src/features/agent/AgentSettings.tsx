@@ -127,13 +127,13 @@ export function AgentSettings(p: ScreenProps) {
             </fieldset>
             <div className="setting">
               <div>
-                <label htmlFor="agent-md">AGENT.md</label>
+                <label htmlFor="agent-md">Instructions</label>
                 <small id="agent-md-help">
                   Standing instructions for Vicino and MCP clients.
-                  <Tip label="About AGENT.md">
+                  <Tip label="About instructions">
                     Such as “Sample Warehouse Club is groceries unless over $300”. They cannot
                     change what it may do, the mode, or the Entity. MCP clients can read them. To
-                    write them by answering questions, choose Interview me for AGENT.md in a new
+                    write them by answering questions, choose Interview me for instructions in a new
                     conversation with Vicino.
                   </Tip>
                 </small>

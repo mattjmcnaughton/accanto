@@ -559,7 +559,7 @@ function Editor(p: ScreenProps & { schedule?: Schedule; back: () => void; saved:
                         {OUTFLOWS.includes(l.category) && (
                           <select
                             className="input"
-                            aria-label={`Entry ${i + 1} funding origin`}
+                            aria-label={`Entry ${i + 1} paid from`}
                             value={l.funding}
                             onChange={(event) => updateLine(i, { funding: event.target.value })}
                           >

@@ -982,7 +982,7 @@ export function Inbox(
       const c = effective(it, drafts[it.id]);
       if (c.refund_of && !batch)
         return setToast({
-          text: "A refund keeps its purchase's category and funding origin. Press r to change or remove the link.",
+          text: "A refund keeps its purchase's category and where it was paid from. Press r to change or remove the link.",
           tone: "warn",
         });
       next[it.id] =
@@ -1036,8 +1036,8 @@ export function Inbox(
       setPicker({
         ...base,
         kind,
-        title: `Funding origin for ${target}, ${money(amount)}`,
-        placeholder: "Type to filter funding origins",
+        title: `Paid from, for ${target}, ${money(amount)}`,
+        placeholder: "Type to filter",
         options: [
           { id: "income", name: "Current income", note: "the current-income pool" },
           ...choices.goals.map((g) => ({
@@ -1304,7 +1304,7 @@ export function Inbox(
     } else if (key === "f") {
       const outflows = chosen.filter(fundable);
       if (!outflows.length)
-        warn("A funding origin applies to outflows with a category. None is selected.");
+        warn("Paid from applies to outflows with a category. None is selected.");
       else
         openPicker(
           "funding",
@@ -1407,7 +1407,7 @@ export function Inbox(
         if (!current || !waiting) return notHere();
         if (isInflow(current))
           return setToast({
-            text: "A funding origin applies to outflows. This item is an inflow.",
+            text: "Paid from applies to outflows. This item is an inflow.",
             tone: "warn",
           });
         if (c.category === "saving" || c.category === "income")
@@ -2159,7 +2159,7 @@ export function Inbox(
                     [["Enter"], "Accept"],
                     [["1–6"], "Category"],
                     [["a"], "Assignment"],
-                    [["f"], "Funding origin"],
+                    [["f"], "Paid from"],
                     [["r"], "Refund"],
                     [["t"], "Tags"],
                     [["c"], "Note"],
@@ -2685,7 +2685,7 @@ function Detail({
         c.category !== "saving" &&
         field(
           "f",
-          "Funding origin",
+          "Paid from",
           fundingName(choices, c),
           goal ? `${goal.name} has ${goal.note}.` : undefined,
         )}
@@ -2937,7 +2937,7 @@ function BatchDetail({
       {outflows.length > 0 &&
         field(
           "f",
-          "Funding origin",
+          "Paid from",
           new Set(outflows.map((c) => fundingName(choices, c))).size === 1
             ? fundingName(choices, outflows[0])
             : "Mixed",
@@ -2986,7 +2986,7 @@ const HELP: Array<[string, string]> = [
     "Set the category: income, fixed costs, guilt-free spending, saving, investing, giving. Opens the assignment picker when one is needed.",
   ],
   ["a", "Choose the assignment. Type to filter."],
-  ["f", "Choose the funding origin: current income or a saving goal."],
+  ["f", "Choose what it was paid from: current income or a saving goal."],
   ["t", "Add or remove tags. A refund carries its purchase's tags."],
   ["r", "Link an inflow as a refund from ranked purchase candidates."],
   [
