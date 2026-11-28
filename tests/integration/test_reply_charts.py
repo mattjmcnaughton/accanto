@@ -177,7 +177,24 @@ async def scenario():
             "recorded": [None] * 5 + ["65.50"],
         }
 
-        # Both charts are stored with their replies, exactly as streamed.
+        # Two what-ifs share one chart, one line each: 100.00 and 200.00 a
+        # month at 0% for 24 months reach 1,200 / 2,400 after a year and
+        # 2,400 / 4,800 after two.
+        compared = await chart("Compare saving rates in a chart")
+        assert (compared["kind"], compared["points"]) == ("line", ["Year 1", "Year 2"])
+        assert [(s["name"], s["values"]) for s in compared["series"]] == [
+            ("100 a month", ["1200.00", "2400.00"]),
+            ("200 a month", ["2400.00", "4800.00"]),
+        ]
+
+        # The charts are stored with their replies, exactly as streamed.
         stored = (await client.get(prefix + "/agent/conversation")).json()
-        assert [s["charts"] for s in stored] == [[], [spending], [], [plan_chart]]
+        assert [s["charts"] for s in stored] == [
+            [],
+            [spending],
+            [],
+            [plan_chart],
+            [],
+            [compared],
+        ]
     await engine.dispose()

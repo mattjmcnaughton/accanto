@@ -581,7 +581,7 @@ async def _projection_chart(ctx, entity_id, args: t.ChartInput):
     )
 
 
-def _growth_chart(title: str, growth: t.GrowthProjection):
+def _growth_years(growth: t.GrowthProjection):
     try:
         figures, _, rows = _run_projection(growth)
     except ValueError as error:
@@ -590,6 +590,56 @@ def _growth_chart(title: str, growth: t.GrowthProjection):
         raise RejectionError(
             "invalid_arguments", "The projection has no years to chart.", 422
         )
+    return figures, rows
+
+
+SCENARIO_LINES: list[tuple[t.ChartColor, Literal["solid", "dashed"]]] = [
+    ("invest", "solid"),
+    ("save", "dashed"),
+    ("give", "solid"),
+    ("fixed", "dashed"),
+]
+
+
+def _scenarios_chart(title: str, scenarios: list[t.GrowthScenario]):
+    runs = [_growth_years(s.growth)[1] for s in scenarios]
+    years = max(len(rows) for rows in runs)
+    # A scenario that ends sooner, such as one run to its target, is not
+    # projected past its end: a gap, never a balance repeated or zero.
+    series = [
+        t.ChartSeries(
+            key=f"scenario_{i + 1}",
+            name=scenario.name,
+            color=SCENARIO_LINES[i][0],
+            line=SCENARIO_LINES[i][1],
+            values=[_cents(r.balance) for r in rows] + [None] * (years - len(rows)),
+        )
+        for i, (scenario, rows) in enumerate(zip(scenarios, runs, strict=True))
+    ]
+    # One shared target is drawn; different targets would need a line each.
+    targets = {s.growth.target and Decimal(s.growth.target) for s in scenarios}
+    if len(targets) == 1 and (target := targets.pop()):
+        series.append(
+            t.ChartSeries(
+                key="target",
+                name="Target",
+                color="income",
+                line="dotted",
+                values=[_cents(target)] * years,
+            )
+        )
+    return t.Chart(
+        kind="line",
+        title=title,
+        unit="Projected balance",
+        source="project (growth) for each scenario's assumptions",
+        points=[f"Year {year}" for year in range(1, years + 1)],
+        series=series,
+    )
+
+
+def _growth_chart(title: str, growth: t.GrowthProjection):
+    figures, rows = _growth_years(growth)
     target = growth.target
     reached = figures["months_to_target"]
     series = [
@@ -632,6 +682,8 @@ def _growth_chart(title: str, growth: t.GrowthProjection):
 
 async def show_chart(ctx, entity_id, args: t.ChartInput, key):
     # ChartInput.needs guarantees each source's arguments.
+    if args.source == "growth" and args.scenarios:
+        return _scenarios_chart(args.title, args.scenarios)
     if args.source == "growth":
         assert args.growth is not None
         return _growth_chart(args.title, args.growth)
