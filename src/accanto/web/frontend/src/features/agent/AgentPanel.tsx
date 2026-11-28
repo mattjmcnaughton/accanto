@@ -17,6 +17,7 @@ import {
 import { ApiError, type BrowserSession, type UUID } from "../../lib/api";
 import { formatMoney } from "../../lib/format";
 import type { WriteSpec } from "../../lib/monthly";
+import { growthChart } from "../../lib/projections";
 import { type SpendingSubcategory, spendingSubcategories } from "../../lib/spendingSubcategories";
 import { type Tag, tags as tagApi } from "../../lib/tags";
 import { Combobox, Icon } from "../../ui";
@@ -25,7 +26,7 @@ import { TagPicker } from "../tags/Tags";
 import { type Entity, composing, useLoad } from "../workspace/shared";
 import { Disclosure } from "./AgentSettings";
 import { Markdown } from "./Markdown";
-import { ReplyChart } from "./ReplyChart";
+import { type Rebuild, ReplyChart } from "./ReplyChart";
 import { useSpeech } from "./speech";
 import "./agent.css";
 
@@ -189,6 +190,9 @@ export function AgentPanel(p: AgentPanelProps) {
     remember(FULL_KEY, String(!full));
   };
   const [settings, setSettings] = useState<AgentSettings | null>(null);
+  // A reply's growth chart rebuilt from its controls; saves nothing.
+  const rebuild: Rebuild = async (body, signal) =>
+    growthChart(await p.credentials(), p.entity.id, body, signal);
   const [loadError, setLoadError] = useState("");
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [pending, setPending] = useState<PendingChange[]>([]);
@@ -682,8 +686,10 @@ export function AgentPanel(p: AgentPanelProps) {
     }),
     // Charts follow the reply's text, where the stored reply shows them too.
     ...list.flatMap((part, i) =>
-      // biome-ignore lint/suspicious/noArrayIndexKey: A turn's parts only append.
-      part.kind === "chart" ? [<ReplyChart key={`c${i}`} spec={part.spec} />] : [],
+      part.kind === "chart"
+        ? // biome-ignore lint/suspicious/noArrayIndexKey: A turn's parts only append.
+          [<ReplyChart key={`c${i}`} spec={part.spec} rebuild={rebuild} />]
+        : [],
     ),
   ];
 
@@ -1081,7 +1087,7 @@ export function AgentPanel(p: AgentPanelProps) {
                     {m.role === "owner" ? <p>{m.content}</p> : <Markdown text={m.content} />}
                     {m.charts?.map((spec, i) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: A stored reply's charts never change.
-                      <ReplyChart key={i} spec={spec} />
+                      <ReplyChart key={i} spec={spec} rebuild={rebuild} />
                     ))}
                     {m.image_count > 0 && (
                       <small className="note">{m.image_count} image(s) sent, not kept</small>

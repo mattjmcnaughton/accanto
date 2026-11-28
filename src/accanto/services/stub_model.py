@@ -13,7 +13,9 @@ Behaviors, keyed on the owner's message (case-insensitive):
                 YYYY-MM-DD in the message (drafted or recorded per the Agent
                 mode), or ask for the date if there is none.
 - "chart"       show_chart: two growth scenarios on one chart with "compare"
-                (100.00 and 200.00 a month for 24 months at 0%), the Entity's
+                (100.00 and 200.00 a month for 24 months at 0%), growth from
+                40,000.00 at 500.00 a month and 6% nominal for 20 years, with
+                controls, with "grow", the Entity's
                 Projection with "projection", one
                 category's plan vs recorded with "plan", otherwise spending by
                 category, over the six months ending at the month named or in
@@ -519,6 +521,19 @@ def _next_step(messages: Sequence[ModelMessage], info: AgentInfo):
                             ("200 a month", "200.00"),
                         )
                     ],
+                }
+            elif "grow" in lowered:
+                args = {
+                    "source": "growth",
+                    "title": "Investing 500 a month",
+                    "growth": {
+                        "operation": "growth",
+                        "start": "40000.00",
+                        "monthly_contribution": "500.00",
+                        "months": 240,
+                        "annual_return_percent": "6",
+                        "basis": "nominal",
+                    },
                 }
             elif "projection" in lowered:
                 args = {"source": "projection", "title": "Net worth and FIRE"}

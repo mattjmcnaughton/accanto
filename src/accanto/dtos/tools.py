@@ -2065,6 +2065,44 @@ class ChartSeries(Output):
     values: list[ChartValue | None]
 
 
+ControlKey = Literal[
+    "start",
+    "monthly_contribution",
+    "annual_return_percent",
+    "years",
+    "inflation_percent",
+    "target",
+]
+
+
+class ChartControl(Output):
+    """One number the owner may change; the server sets the label and range."""
+
+    key: ControlKey
+    label: ChartName
+    value: ChartValue | None = Field(description="null: no target.")
+    min: ChartValue
+    max: ChartValue
+    step: ChartValue
+    slider_max: ChartValue | None = Field(description="null: a field, no slider.")
+
+
+class ChartControls(Output):
+    """A growth chart's assumptions, changed on the chart and rebuilt by the
+    server (POST /projections/growth-chart). Nothing changed here is saved."""
+
+    basis: Basis
+    numbers: Annotated[list[ChartControl], Field(min_length=1, max_length=6)]
+    # Investments whose latest balances make the start; [] for a stated start.
+    investment_ids: Annotated[list[UUID], Field(max_length=50)] = []
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if len({c.key for c in self.numbers}) != len(self.numbers):
+            raise ValueError("Control keys must be unique.")
+        return self
+
+
 class Chart(Output):
     version: Literal[1] = 1
     kind: Literal["line", "bars"]
@@ -2074,6 +2112,7 @@ class Chart(Output):
     points: Annotated[list[ChartLabel], Field(min_length=1, max_length=240)]
     series: Annotated[list[ChartSeries], Field(min_length=1, max_length=8)]
     marker: Annotated[int, Field(ge=0)] | None = None
+    controls: ChartControls | None = None
 
     @model_validator(mode="after")
     def aligned(self):
@@ -2084,6 +2123,39 @@ class Chart(Output):
         if self.marker is not None and self.marker >= len(self.points):
             raise ValueError("The marker must be a point.")
         return self
+
+
+# Any decimal: the server keeps each value within its control's range instead
+# of refusing it, and says which it changed.
+ControlInput = Annotated[str, Field(pattern=r"^-?\d{1,13}(\.\d{1,4})?$")]
+
+
+class GrowthChartInput(Input):
+    title: ChartTitle
+    basis: Basis
+    start: ControlInput
+    monthly_contribution: ControlInput
+    annual_return_percent: ControlInput
+    years: ControlInput
+    inflation_percent: ControlInput | None = Field(
+        default=None, description="Nominal returns only; null shows future dollars."
+    )
+    target: ControlInput | None = None
+    investment_ids: Annotated[list[UUID], Field(max_length=50)] = Field(
+        default=[], description="Start from these investments' latest balances."
+    )
+
+
+class ChartInvestment(Output):
+    id: UUID
+    name: str
+    balance: ChartValue | None = Field(description="null: no recorded balance.")
+
+
+class GrowthChartResult(Output):
+    chart: Chart
+    adjusted: list[ControlKey]
+    investments: list[ChartInvestment]
 
 
 class GrowthScenario(Input):

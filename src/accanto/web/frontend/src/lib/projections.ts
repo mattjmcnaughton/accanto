@@ -1,4 +1,11 @@
-import { type DecimalString, type IsoDate, type LoadState, loadResource } from "./api";
+import {
+  type BrowserSession,
+  type DecimalString,
+  type IsoDate,
+  type LoadState,
+  fetchJson,
+  loadResource,
+} from "./api";
 import type { WriteSpec } from "./monthly";
 
 /**
@@ -172,3 +179,36 @@ export const saveDollars = (value: Dollars) => {
     // Private browsing may refuse storage; the choice then lasts for this view only.
   }
 };
+
+/** What a reply's growth chart is rebuilt from; every number is a decimal string. */
+export interface GrowthChartRequest {
+  title: string;
+  basis: "real" | "nominal";
+  start: DecimalString;
+  monthly_contribution: DecimalString;
+  annual_return_percent: DecimalString;
+  years: DecimalString;
+  inflation_percent?: DecimalString;
+  target: DecimalString | null;
+  investment_ids: string[];
+}
+/** The rebuilt chart (untrusted until parsed), the values the server moved, and the
+ * investments a start can come from (balance null: none recorded). */
+export interface GrowthChartResult {
+  chart: unknown;
+  adjusted: string[];
+  investments: { id: string; name: string; balance: DecimalString | null }[];
+}
+/** Rebuilds a reply's growth chart from changed controls; saves nothing. */
+export const growthChart = (
+  session: BrowserSession,
+  entity: string,
+  body: GrowthChartRequest,
+  signal: AbortSignal,
+) =>
+  fetchJson<GrowthChartResult>(`${root(entity)}/projections/growth-chart`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrf_token },
+    body: JSON.stringify(body),
+    signal,
+  });

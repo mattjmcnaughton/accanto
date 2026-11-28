@@ -877,3 +877,80 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* Controls under a growth reply chart (ReplyChart.tsx AssumptionControls). */
+.agent-chart-try {
+  justify-self: start;
+}
+.agent-chart-controls,
+.agent-chart-pick {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.agent-chart-controls {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.agent-chart-controls[aria-busy="true"] ~ *,
+.agent-chart:has(.agent-chart-controls[aria-busy="true"]) .chart-plot {
+  opacity: 0.6;
+  transition: opacity 120ms;
+}
+.agent-chart-controls > legend,
+.agent-chart-pick > legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.agent-chart-number {
+  display: grid;
+  grid-template-columns: 1fr 104px;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 13px;
+}
+.agent-chart-number input:not([type="range"]) {
+  min-height: 32px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.agent-chart-number input[type="range"],
+.agent-chart-number output {
+  grid-column: 1 / -1;
+}
+.agent-chart-number input[type="range"] {
+  width: 100%;
+  min-height: 28px;
+}
+.agent-chart-number output {
+  font-size: 12px;
+}
+.agent-chart-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-chart-problem {
+  color: var(--c-give, var(--ink2));
+}
+@media (min-width: 900px) {
+  .dlg.agent-chart-big:has(.agent-chart-controls) {
+    width: min(1180px, calc(100vw - 24px));
+  }
+  .agent-chart-big-grid:has(.agent-chart-controls) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+    gap: 0 18px;
+    padding-right: 18px;
+  }
+  .agent-chart-big-grid .agent-chart-controls {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 6px 0 18px 18px;
+  }
+}

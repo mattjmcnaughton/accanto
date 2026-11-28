@@ -22,6 +22,14 @@ def cents(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_EVEN)
 
 
+def within(value: Decimal, low: Decimal, high: Decimal, step: Decimal) -> Decimal:
+    """value kept from low to high, on a step from low, half-even (chart controls)."""
+    steps = ((value - low) / step).to_integral_value(rounding=ROUND_HALF_EVEN)
+    kept = min(high, max(low, low + steps * step))
+    # low + step has the finer of their places, so a bound reads like a step.
+    return kept.quantize(low + step)
+
+
 def needed(value: Decimal) -> Decimal:
     """An amount required to reach something rounds up, so it suffices."""
     return value.quantize(CENT, rounding=ROUND_CEILING)

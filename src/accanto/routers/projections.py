@@ -6,9 +6,11 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from accanto.dtos.entities import FireAssumptionsInput
+from accanto.dtos.tools import GrowthChartInput, GrowthChartResult
 from accanto.routers.authentication import Session, Token
 from accanto.routers.monthly import RequestKey, command
 from accanto.services.projections import read_fire_assumptions, read_projection
+from accanto.services.tools import adjust_growth_chart
 
 router = APIRouter(prefix="/api/entities/{entity_id}", tags=["Projections"])
 
@@ -26,6 +28,19 @@ async def get_projection(
     dollars: today's (divided by inflation to each date) or future (nominal).
     """
     return await read_projection(session, token, entity_id, years, dollars)
+
+
+@router.post("/projections/growth-chart")
+async def post_growth_chart(
+    entity_id: UUID, body: GrowthChartInput, session: Session, token: Token
+) -> GrowthChartResult:
+    """A reply's growth chart rebuilt from its changed controls; saves nothing.
+
+    Each value is kept within its control's range and step; adjusted names the
+    ones that moved. investment_ids start from those investments' latest
+    recorded balances, and investments lists the ones that can be chosen.
+    """
+    return await adjust_growth_chart(session, token, entity_id, body)
 
 
 @router.get("/fire-assumptions")

@@ -197,4 +197,113 @@ async def scenario():
             [],
             [compared],
         ]
+
+        # Chart controls: the server rebuilds a growth chart from changed
+        # values, keeps each within its range, and starts from the chosen
+        # investments' latest balances. 24,000.00 + 31,000.00 = 55,000.00 at
+        # 0% with nothing added stays 55,000.00, so the 55,000.00 target is
+        # reached in year 1 (point 0).
+        async def fund(name, opening, path=prefix):
+            body = {"name": name, "target": None, "opening": opening}
+            response = await api.post(
+                path + "/investments",
+                json=body,
+                headers={
+                    "Authorization": f"Bearer {key['key']}",
+                    "Idempotency-Key": str(uuid4()),
+                },
+            )
+            assert response.status_code == 200, response.text
+            return response.json()["uuid"]
+
+        index = await fund(
+            "Synthetic index", {"date": "2026-01-01", "amount": "24000.00"}
+        )
+        retire = await fund(
+            "Synthetic retire", {"date": "2026-01-01", "amount": "31000.00"}
+        )
+        unknown = await fund("Synthetic unvalued", None)
+        async with sessions() as db, db.begin():
+            other = await db.scalar(
+                insert(m.entities)
+                .values(owner_id=user, name="Synthetic other Entity", time_zone="UTC")
+                .returning(m.entities.c.uuid)
+            )
+        foreign = await fund(
+            "Synthetic foreign",
+            {"date": "2026-01-01", "amount": "999.00"},
+            f"/api/entities/{other}",
+        )
+        request = {
+            "title": "Synthetic what-if",
+            "basis": "real",
+            "start": "1.00",
+            "monthly_contribution": "-5",
+            "annual_return_percent": "0.004",
+            "years": "2.4",
+            "target": "55000",
+            "investment_ids": [index, retire],
+        }
+        before = (await client.get(prefix + "/agent/conversation")).json()
+
+        async def rebuild(body):
+            return await client.post(
+                prefix + "/projections/growth-chart", json=body, headers=headers
+            )
+
+        rebuilt = await rebuild(request)
+        assert rebuilt.status_code == 200, rebuilt.text
+        result = rebuilt.json()
+        assert result["adjusted"] == [
+            "monthly_contribution",
+            "annual_return_percent",
+            "years",
+        ]
+        built = result["chart"]
+        assert built["points"] == ["Year 1", "Year 2"]
+        assert [(x["key"], x["values"]) for x in built["series"]] == [
+            ("balance", ["55000.00", "55000.00"]),
+            ("contributed", ["0.00", "0.00"]),
+            ("target", ["55000.00", "55000.00"]),
+        ]
+        assert built["marker"] == 0
+        assert {c["key"]: c["value"] for c in built["controls"]["numbers"]} == {
+            "start": "55000.00",
+            "monthly_contribution": "0.00",
+            "annual_return_percent": "0.00",
+            "years": "2",
+            "target": "55000.00",
+        }
+        # Only this Entity's investments are offered, the unvalued one with no
+        # balance, never a zero.
+        assert {(i["name"], i["balance"]) for i in result["investments"]} == {
+            ("Synthetic index", "24000.00"),
+            ("Synthetic retire", "31000.00"),
+            ("Synthetic unvalued", None),
+        }
+        # Hostile input: another Entity's investment, one without a balance, a
+        # repeated one, an unknown field, a non-decimal and inflation on a
+        # real return are all refused.
+        for change, code in (
+            ({"investment_ids": [foreign]}, "unknown_investment"),
+            ({"investment_ids": [unknown]}, "unknown_investment"),
+            ({"investment_ids": [index, index]}, "unknown_investment"),
+            ({"html": "<script>alert(1)</script>"}, None),
+            ({"years": "1e3"}, None),
+            ({"inflation_percent": "2"}, "invalid_arguments"),
+        ):
+            refused = await rebuild({**request, **change})
+            assert refused.status_code == 422, (change, refused.text)
+            if code:
+                assert refused.json()["detail"]["code"] == code
+        # The browser session's CSRF token is required, as for every POST.
+        assert (
+            await client.post(
+                prefix + "/projections/growth-chart",
+                json=request,
+                headers={"Origin": "http://test"},
+            )
+        ).status_code == 403
+        # Nothing was saved: the stored replies and their charts are unchanged.
+        assert (await client.get(prefix + "/agent/conversation")).json() == before
     await engine.dispose()
