@@ -49,7 +49,7 @@ configuration is implicitly authorized by the local implementation.
    head`; for an existing database, use the same additive upgrade path. Do not
    reset, recreate, truncate or downgrade a populated database to repair startup.
    Serialize migrations and hold traffic if compatibility is uncertain. The current
-   supported revision is `7f052`.
+   supported revision is `7g053`.
 3. Create/configure a distinct runtime login through the provider's approved secret
    path. It must own no tables/schema, have no superuser/BYPASSRLS/role administration,
    and have no inherited privileged roles or ability to disable triggers. Apply the
@@ -274,6 +274,11 @@ Versions are append-only, so grant only what the app needs:
 `GRANT USAGE, SELECT ON SEQUENCE money_system_version_id_seq TO accanto_app;`
 (rerunning the whole recipe also grants UPDATE and DELETE, which the triggers
 still refuse). The downgrade drops every saved version.
+
+`7g053` adds Reply charts: the `agent_message.charts` JSONB column (default
+`[]`). Additive, no backfill, no new tables or sequences, so no grant changes.
+`7f052` code lists its columns and never reads it, so rolling the application
+back only stops showing stored charts. The downgrade drops the charts.
 These are compatibility prerequisites, not
 proof every older app is safe. An earlier image's `/readyz` either accepts any
 revision or pins `5k019` and refuses `5l020`; neither answer is the compatibility

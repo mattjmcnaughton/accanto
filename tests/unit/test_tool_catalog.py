@@ -24,6 +24,7 @@ CATALOG_NAMES = [
     "list_debts",
     "list_investment_observations",
     "get_position",
+    "show_chart",
     "list_routines",
     "get_routine_occurrence",
     "list_schedules",

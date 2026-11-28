@@ -75,6 +75,9 @@ RETRYABLE = {
 }
 
 
+# Charts one reply may show; later show_chart calls are refused.
+MAX_CHARTS = 4
+
 # admit/read/archive: the latest active conversation (the TDD 03 routes).
 LATEST = "latest"
 
@@ -117,6 +120,7 @@ class Turn:
 class Reply:
     text: str
     pending_ids: list[str]
+    charts: list[dict] = field(default_factory=list)
 
 
 @dataclass(eq=False)
@@ -359,6 +363,7 @@ class AgentTurns:
 
     async def _run(self, turn: Turn, queue) -> tuple[Reply, dict]:
         pending: list[str] = []
+        charts: list[dict] = []
         context = ToolContext(self.sessions, turn.actor, config=self.config)
         turn_id = uuid4()
 
@@ -368,6 +373,10 @@ class AgentTurns:
             arguments, draft = strip_draft(arguments)
             started = time.perf_counter()
             try:
+                if name == "show_chart" and len(charts) >= MAX_CHARTS:
+                    raise RejectionError(
+                        "too_many_charts", "A reply shows at most four charts.", 422
+                    )
                 args = tool.input.model_validate(arguments)
                 extra = (
                     {"draft": draft}
@@ -397,6 +406,11 @@ class AgentTurns:
             )
             await queue.put(sse_event("tool", {"name": name, "status": "done"}))
             payload = result.model_dump(mode="json")
+            if name == "show_chart":
+                # Built by the server from a read and checked by t.Chart; the
+                # client validates it again before drawing.
+                charts.append(payload)
+                await queue.put(sse_event("chart", payload))
             for change in _pending_changes(payload):
                 pending.append(change["id"])
                 summary = change["summary"]
@@ -471,7 +485,7 @@ class AgentTurns:
             raise TurnError("upstream_error", "The model did not answer.") from None
         if text is None:
             raise TurnError("upstream_error", "The model did not answer.")
-        return Reply(text=text, pending_ids=pending), usage
+        return Reply(text=text, pending_ids=pending, charts=charts), usage
 
     async def _settle(self, turn: Turn, reply: Reply):
         async with self.sessions() as session, session.begin():
@@ -492,6 +506,7 @@ class AgentTurns:
                     "role": "agent",
                     "content": reply.text,
                     "pending_change_ids": [UUID(i) for i in reply.pending_ids],
+                    "charts": reply.charts,
                 },
                 retention_days=self.config.agent_retention_days,
             )
@@ -532,6 +547,7 @@ class AgentTurns:
                 "content": r["content"],
                 "image_count": r["image_count"],
                 "pending_change_ids": [str(i) for i in r["pending_change_ids"]],
+                "charts": r["charts"],
                 "created_at": r["created_at"].isoformat(),
             }
             for r in rows

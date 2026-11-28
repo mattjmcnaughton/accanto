@@ -1995,3 +1995,89 @@ def project_money_system(system, version=None) -> MoneySystemInfo:
             MoneySystemVersionSummary(**_ms_summary(v)) for v in system["versions"]
         ],
     )
+
+
+# Charts ----------------------------------------------------------------------
+# A chart in a reply (CONTEXT.md: Reply chart). The server builds it from a read;
+# the model chooses only the source and its arguments, never a figure. The
+# client validates the same closed shape again (features/agent/chartSpec.ts).
+
+ChartSource = Literal["spending_by_month", "plan_vs_recorded", "projection", "growth"]
+ChartColor = Literal["income", "fixed", "free", "save", "invest", "give", "none", "ink"]
+ChartValue = Annotated[str, Field(pattern=r"^-?\d{1,12}(\.\d{1,2})?$")]
+CHART_MONTHS = 24
+PLAN_MONTHS = 12
+
+
+ChartLabel = Annotated[str, Field(min_length=1, max_length=24)]
+ChartName = Annotated[str, Field(min_length=1, max_length=40)]
+ChartTitle = Annotated[str, Field(min_length=1, max_length=80)]
+ChartNote = Annotated[str, Field(min_length=1, max_length=120)]
+
+
+class ChartSeries(Output):
+    key: Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,32}$")]
+    name: ChartName
+    color: ChartColor
+    line: Literal["solid", "dashed", "dotted"] = "solid"
+    values: list[ChartValue | None]
+
+
+class Chart(Output):
+    version: Literal[1] = 1
+    kind: Literal["line", "bars"]
+    title: ChartTitle
+    unit: ChartName
+    source: ChartNote
+    points: Annotated[list[ChartLabel], Field(min_length=1, max_length=240)]
+    series: Annotated[list[ChartSeries], Field(min_length=1, max_length=8)]
+    marker: Annotated[int, Field(ge=0)] | None = None
+
+    @model_validator(mode="after")
+    def aligned(self):
+        if any(len(s.values) != len(self.points) for s in self.series):
+            raise ValueError("Every series needs one value per point.")
+        if len({s.key for s in self.series}) != len(self.series):
+            raise ValueError("Series keys must be unique.")
+        if self.marker is not None and self.marker >= len(self.points):
+            raise ValueError("The marker must be a point.")
+        return self
+
+
+class ChartInput(Input):
+    source: ChartSource = Field(
+        description="spending_by_month: recorded totals per category per month "
+        "(start, end, optional categories). plan_vs_recorded: one category's "
+        "planned and recorded amounts per month from each month's Review "
+        "(start, end, category; at most 12 months). projection: the Entity's own "
+        "Projection of investments, net worth and FIRE target by year (years, "
+        "dollars). growth: growth from assumptions you state (growth)."
+    )
+    title: str = Field(min_length=1, max_length=80, description="A short caption.")
+    start: FirstDay | None = None
+    end: FirstDay | None = Field(default=None, description="Inclusive month.")
+    categories: list[Category] | None = Field(
+        default=None, description="spending_by_month: which categories; all if omitted."
+    )
+    category: Category | None = None
+    years: int = Field(default=20, ge=1, le=50)
+    dollars: Literal["today", "future"] = "today"
+    growth: GrowthProjection | None = None
+
+    @model_validator(mode="after")
+    def needs(self):
+        if self.source in ("spending_by_month", "plan_vs_recorded"):
+            if self.start is None or self.end is None:
+                raise ValueError(f"{self.source} needs start and end months.")
+            if self.end < self.start:
+                raise ValueError("end must be on or after start.")
+            span = (self.end.year - self.start.year) * 12 + self.end.month
+            span -= self.start.month
+            limit = PLAN_MONTHS if self.source == "plan_vs_recorded" else CHART_MONTHS
+            if span >= limit:
+                raise ValueError(f"{self.source} covers at most {limit} months.")
+        if self.source == "plan_vs_recorded" and self.category is None:
+            raise ValueError("plan_vs_recorded needs a category.")
+        if self.source == "growth" and self.growth is None:
+            raise ValueError("growth needs the growth assumptions.")
+        return self

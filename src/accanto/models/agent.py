@@ -85,6 +85,8 @@ messages = table(
         nullable=False,
         server_default="{}",
     ),
+    # Reply charts (dtos/tools.py Chart), built by show_chart; [] for none.
+    Column("charts", JSONB, nullable=False, server_default="[]"),
     Column(
         "created_at", DateTime(timezone=True), server_default=func.now(), nullable=False
     ),

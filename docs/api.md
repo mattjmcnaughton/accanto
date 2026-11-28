@@ -1177,6 +1177,17 @@ affected.
 | DELETE | `/agent/conversation` | Archives the latest active conversation; `{"cleared": false}` when none |
 | POST | `/agent/turn/stop` | Stops the reply sent with the `Idempotency-Key` header (every running reply without one), which stores nothing and ends with an `error` frame, code `stopped`; `{"stopped": false}` when none runs |
 
+A message carries `charts`: the reply charts its turn showed (`[]` for none).
+While a turn runs, each one also arrives as a `chart` frame. The agent's
+`show_chart` tool builds a chart on the server from a read (`spending_by_month`,
+`plan_vs_recorded`, `projection`) or a growth projection; the model picks only
+the source, range and caption. A chart is a closed shape: `version` 1, `kind`
+`line` or `bars`, `title`, `unit`, `source`, `points` (up to 240 labels), up to
+8 `series` (`key`, `name`, `color` as a palette name, `line`, and `values` as
+decimal strings, `null` when unknown) and an optional `marker` point. A reply
+shows at most four (`too_many_charts`), and the client draws only a chart that
+passes the same checks.
+
 A turn outlives its connection: closing the stream does not stop it. Send an
 `Idempotency-Key` with each message. Posting the same key again, with `after`
 set to the number of data frames already handled (heartbeats are not counted),
