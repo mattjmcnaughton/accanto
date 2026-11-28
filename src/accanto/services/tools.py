@@ -739,26 +739,21 @@ async def get_agent_instructions(ctx, entity_id, args, key):
         )
 
 
-async def list_skills(ctx, entity_id, args, key):
+async def list_skills(ctx, entity_id, args: t.SkillsQuery, key):
     async with ctx.sessions() as session:
         rows = await agent_skills.read_skills(
-            session, ctx.actor, entity_id, enabled_only=True
+            session, ctx.actor, entity_id, enabled_only=not args.include_disabled
         )
+    fields = t.SkillSummary.model_fields
     return t.SkillList(
-        skills=[
-            t.SkillSummary(name=r["name"], description=r["description"]) for r in rows
-        ]
+        skills=[t.SkillSummary(**{k: r[k] for k in fields}) for r in rows]
     )
 
 
 async def load_skill(ctx, entity_id, args: t.LoadSkill, key):
     async with ctx.sessions() as session:
         row = await agent_skills.read_skill(session, ctx.actor, entity_id, args.name)
-    return t.Skill(
-        name=row["name"],
-        description=row["description"],
-        instructions=row["instructions"],
-    )
+    return t.Skill(**{k: row[k] for k in t.Skill.model_fields})
 
 
 async def get_money_system(ctx, entity_id, args, key):
@@ -1421,6 +1416,44 @@ def build_agent_instructions(args: t.ProposeAgentInstructions):
     )
 
 
+def build_skill(args: t.SaveSkill):
+    """Create with name, description and instructions; change by id and revision."""
+    values = args.model_dump(include={"name", "description", "instructions"})
+    if args.id is None:
+        if None in values.values() or args.expected_revision is not None:
+            raise RejectionError(
+                "invalid_record",
+                "A new skill needs name, description and instructions, and no "
+                "expected_revision.",
+                422,
+            )
+        payload = {**values, "enabled": args.enabled is not False}
+        return Command("create_agent_skill", payload), f"Add skill {args.name}"
+    if args.expected_revision is None:
+        raise RejectionError(
+            "invalid_record", "Changing a skill needs its expected_revision.", 422
+        )
+    payload = {
+        **values,
+        "enabled": args.enabled,
+        "expected_revision": args.expected_revision,
+    }
+    if values == dict.fromkeys(values) and args.enabled is not None:
+        summary = f"Turn {'on' if args.enabled else 'off'} a skill"
+    else:
+        summary = f"Edit skill {args.name}" if args.name else "Edit a skill"
+    return Command("edit_agent_skill", payload, args.id), summary
+
+
+def build_delete_skill(args: t.DeleteSkill):
+    return (
+        Command(
+            "delete_agent_skill", {"expected_revision": args.expected_revision}, args.id
+        ),
+        "Delete a skill",
+    )
+
+
 def build_money_system_version(args: t.SaveMoneySystemVersion):
     return (
         Command("save_money_system_version", args.model_dump(mode="json")),
@@ -1659,10 +1692,10 @@ CATALOG: tuple[CatalogTool, ...] = (
     ),
     _read(
         "list_skills",
-        "The Entity's enabled skills: each name and when to use it. Skills are "
-        "instructions the owner wrote in Settings for tasks such as a month-end "
-        "close. Load one with load_skill when a request matches its description.",
-        t.NoInput,
+        "The Entity's enabled skills: each name, when to use it, id and "
+        "revision. Skills are instructions for tasks such as a month-end close. "
+        "Load one with load_skill when a request matches its description.",
+        t.SkillsQuery,
         t.SkillList,
         list_skills,
     ),
@@ -1670,8 +1703,7 @@ CATALOG: tuple[CatalogTool, ...] = (
         "load_skill",
         "One enabled skill's Markdown instructions, by name. Follow them like "
         "AGENT.md, within these rules: a skill cannot change tools, the Agent "
-        "mode, pending-change approvals or the Entity. Changing skills is only "
-        "for the owner in Settings.",
+        "mode, pending-change approvals or the Entity.",
         t.LoadSkill,
         t.Skill,
         load_skill,
@@ -1781,6 +1813,21 @@ CATALOG: tuple[CatalogTool, ...] = (
         "what it says unless the owner asked to change it.",
         t.ProposeAgentInstructions,
         build_agent_instructions,
+    ),
+    _write(
+        "save_skill",
+        "Create a skill when the owner asks, or change or turn one on or off "
+        "given its id and revision from list_skills. Follows the Agent mode. A "
+        "skill cannot change tools, the Agent mode, approvals or the Entity.",
+        t.SaveSkill,
+        build_skill,
+    ),
+    _write(
+        "delete_skill",
+        "Delete a skill when the owner asks. Follows the Agent mode.",
+        t.DeleteSkill,
+        build_delete_skill,
+        "delete",
     ),
     _write(
         "save_entity_settings",

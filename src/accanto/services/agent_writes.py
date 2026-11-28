@@ -246,6 +246,7 @@ NAMED = (
     d.investments,
     d.recipients,
     debts.debts,
+    a.skills,
 )
 
 

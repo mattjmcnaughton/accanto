@@ -39,6 +39,18 @@ export interface AgentSkill {
   revision: number;
 }
 export type SkillInput = Pick<AgentSkill, "name" | "description" | "instructions" | "enabled">;
+export type SkillFields = Pick<AgentSkill, "name" | "description" | "instructions">;
+/** One round of drafting a skill with Vicino: what the owner asked, the dialog's fields
+ * and the answers so far. The dialog holds these; the server stores nothing. */
+export interface SkillDraftRequest {
+  request: string;
+  current?: SkillFields;
+  answers: { question: string; answer: string }[];
+  draft_now?: boolean;
+}
+export type SkillDraftReply =
+  | { question: { question: string; why: string; options: string[] } }
+  | { draft: SkillFields };
 export interface PendingChange {
   id: UUID;
   tool: string;
@@ -144,6 +156,13 @@ export const agent = {
     path: `${root(entityId)}/skills/${encodeURIComponent(skill.id)}`,
     body: { expected_revision: skill.revision },
   }),
+  /** Asks Vicino for a question or a draft; saves nothing. */
+  draftSkill: (session: BrowserSession, entityId: UUID, body: SkillDraftRequest) =>
+    fetchJson<SkillDraftReply>(`${root(entityId)}/skills/draft`, {
+      method: "POST",
+      headers: { ...csrf(session), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   conversations: (entityId: UUID) =>
     fetchJson<ConversationSummary[]>(`${root(entityId)}/conversations`),
   conversation: (entityId: UUID, id: UUID) =>

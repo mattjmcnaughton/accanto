@@ -109,6 +109,8 @@ Included:
 - Income estimates: create, edit, duplicate.
 - Entity settings (2026-11-27): read; edit name, time zone, default expected
   return and FIRE assumptions. They follow the agent mode like any write.
+- Skills (2026-11-28, [TDD 26](../tdds/26-agent-skills.md)): read; create,
+  edit, turn on or off, delete. They follow the agent mode like any write.
 
 Excluded from every agent surface:
 

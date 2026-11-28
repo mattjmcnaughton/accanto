@@ -46,6 +46,8 @@ CATALOG_NAMES = [
     "undo_inbox_item",
     "resolve_inbox_conflict",
     "propose_agent_instructions",
+    "save_skill",
+    "delete_skill",
     "save_entity_settings",
     "save_fire_assumptions",
     "save_activity",
@@ -117,10 +119,12 @@ def test_excluded_operations_have_no_tool():
             for field in properties
             for word in ("token", "secret", "credential", "api_key")
         ), tool.name
-        # Agents never reach enablement or the Agent mode; AGENT.md only as a draft.
-        assert not {"enabled", "mode"} & set(properties), tool.name
+        # Agents never reach their own enablement or the Agent mode; AGENT.md
+        # only as a draft. save_skill's enabled and instructions are a skill's own.
+        assert "mode" not in properties, tool.name
+        assert ("enabled" in properties) == (tool.name == "save_skill")
         assert ("instructions" in properties) == (
-            tool.name == "propose_agent_instructions"
+            tool.name in {"propose_agent_instructions", "save_skill"}
         )
         if "setting" in tool.name:
             assert tool.name in {"get_settings", *SAFE_SETTINGS}, tool.name

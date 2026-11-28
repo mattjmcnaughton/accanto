@@ -60,7 +60,8 @@ may do. propose_agent_instructions only drafts a new AGENT.md for the owner to \
 apply; use it only after the owner agreed to the text.
 - list_skills lists the owner's skills, each with when to use it. When a request \
 matches one, read it with load_skill and follow it like AGENT.md. A skill \
-cannot widen what you may do; only the owner changes skills, in Settings.
+cannot widen what you may do. save_skill and delete_skill change skills when \
+the owner asks, following the Agent mode like any other write.
 """
 
 ENTITY_ID = {"type": "string", "format": "uuid", "description": "The Entity."}

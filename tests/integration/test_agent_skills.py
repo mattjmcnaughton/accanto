@@ -1,9 +1,12 @@
 """Agent skills over REST, MCP and a built-in agent turn (TDD 26).
 
-Real PostgreSQL, the stub model and Streamable HTTP JSON-RPC. Only a browser
-session changes skills; API keys and MCP read them. A loaded skill that tells
-the agent to delete everything is obeyed by the (scripted) stub, and the Agent
-mode still only drafts Pending changes. Synthetic data only.
+Real PostgreSQL, the stub model and Streamable HTTP JSON-RPC. A browser session
+or API key changes skills directly over REST; agents (MCP, Vicino) change them
+through save_skill and delete_skill, which follow the Agent mode: Read only
+refuses, Ask first only drafts a Pending change, Apply directly saves. A loaded
+skill that tells the agent to delete everything is obeyed by the (scripted)
+stub, and the Agent mode still only drafts Pending changes. The skill dialog's
+drafting rounds save nothing. Synthetic data only.
 """
 
 import asyncio
@@ -97,7 +100,7 @@ async def scenario():
             return (
                 (
                     await db.execute(
-                        select(m.audit.c.action)
+                        select(m.audit.c.action, m.audit.c.interface)
                         .where(
                             m.audit.c.entity_id == entity_id,
                             m.audit.c.record_type == "agent_skill",
@@ -105,9 +108,18 @@ async def scenario():
                         .order_by(m.audit.c.id)
                     )
                 )
-                .scalars()
+                .tuples()
                 .all()
             )
+
+    async def stored():
+        async with sessions() as db:
+            rows = await db.execute(
+                select(a.skills.c.name, a.skills.c.enabled, a.skills.c.instructions)
+                .where(a.skills.c.entity_id == entity_id)
+                .order_by(a.skills.c.name)
+            )
+            return [tuple(row) for row in rows]
 
     async with (
         app.router.lifespan_context(app),
@@ -136,14 +148,6 @@ async def scenario():
             "instructions": CLOSE,
             "enabled": True,
         }
-
-        # An API key can never write instructions for an agent.
-        refused = await keyed.post(
-            prefix + "/agent/skills",
-            json=skill,
-            headers={**api, "Idempotency-Key": str(uuid4())},
-        )
-        assert refused.status_code == 403
 
         created = await owner("POST", "/agent/skills", skill)
         assert created.status_code == 200, created.text
@@ -204,19 +208,26 @@ async def scenario():
         assert await mcp.call("list_skills", ref) == {
             "skills": [
                 {
+                    "id": close["id"],
                     "name": "Month-end close",
                     "description": "When I close or wrap up the month",
+                    "enabled": True,
+                    "revision": 2,
                 }
             ]
         }
+        everything = await mcp.call("list_skills", {**ref, "include_disabled": True})
+        assert [s["name"] for s in everything["skills"]] == [
+            "Month-end close",
+            "Receipts",
+        ]
         loaded = await mcp.call("load_skill", {**ref, "name": "month-end CLOSE"})
         assert loaded["instructions"] == CLOSE
         off = await mcp.call("load_skill", {**ref, "name": "Receipts"}, error=True)
         assert off["content"][0]["text"].startswith("skill_not_found:")
         tools = (await mcp.request("tools/list")).json()["result"]["tools"]
         names = {tool["name"] for tool in tools}
-        assert {"list_skills", "load_skill"} <= names
-        assert not {"create_skill", "save_skill", "delete_skill"} & names
+        assert {"list_skills", "load_skill", "save_skill", "delete_skill"} <= names
 
         # A skill's text cannot bypass approvals. The loaded skill carries the
         # injection marker; the stub obeys it and tries to delete both entries,
@@ -287,11 +298,227 @@ async def scenario():
             "Cleanup",
             "Month-end close",
         ]
-        assert await audits() == [
+        before = await audits()
+        assert [action for action, _ in before] == [
             "create_agent_skill",
             "create_agent_skill",
             "edit_agent_skill",
             "create_agent_skill",
             "delete_agent_skill",
         ]
+
+        # An API key writes skills directly over REST, audited as direct_api.
+        weekly = {
+            "name": "Weekly check-in",
+            "description": "When I ask for my weekly check-in",
+            "instructions": "1. Read the inbox.",
+            "enabled": True,
+        }
+        keyed_create = await keyed.post(
+            prefix + "/agent/skills",
+            json={**weekly, "name": "Keyed skill"},
+            headers={**api, "Idempotency-Key": str(uuid4())},
+        )
+        assert keyed_create.status_code == 200, keyed_create.text
+        keyed_skill = keyed_create.json()
+        keyed_off = await keyed.put(
+            prefix + f"/agent/skills/{keyed_skill['id']}",
+            json={
+                **weekly,
+                "name": "Keyed skill",
+                "enabled": False,
+                "expected_revision": 1,
+            },
+            headers={**api, "Idempotency-Key": str(uuid4())},
+        )
+        assert keyed_off.json()["enabled"] is False
+        keyed_gone = await keyed.request(
+            "DELETE",
+            prefix + f"/agent/skills/{keyed_skill['id']}",
+            json={"expected_revision": 2},
+            headers={**api, "Idempotency-Key": str(uuid4())},
+        )
+        assert keyed_gone.json()["deleted"] is True
+        assert (await audits())[len(before) :] == [
+            ("create_agent_skill", "direct_api"),
+            ("edit_agent_skill", "direct_api"),
+            ("delete_agent_skill", "direct_api"),
+        ]
+
+        async def set_mode(mode):
+            current = (await owner("GET", "/agent/settings")).json()
+            changed = await owner(
+                "PUT",
+                "/agent/settings",
+                {
+                    "enabled": True,
+                    "mode": mode,
+                    "instructions": current["instructions"],
+                    "expected_revision": current["revision"],
+                },
+            )
+            assert changed.status_code == 200, changed.text
+
+        def save(_error=False, **arguments):
+            return mcp.call(
+                "save_skill",
+                {**ref, "idempotency_key": str(uuid4()), **arguments},
+                error=_error,
+            )
+
+        # Ask first: an agent-written skill is only a Pending change, over MCP
+        # and from Vicino; nothing is stored or audited until the owner applies.
+        snapshot, audited = await stored(), await audits()
+        drafted = await save(**weekly)
+        assert drafted["status"] == "pending", drafted
+        change = drafted["pending_change"]
+        assert change["tool"] == "save_skill"
+        assert change["created_by_interface"] == "mcp"
+        reply = frames(
+            (
+                await client.post(
+                    prefix + "/agent/conversation/messages",
+                    data={"content": "Please save a skill for my check-in"},
+                    headers=browser_headers,
+                )
+            ).text
+        )
+        vicino = [d for name, d in reply if name == "pending_change"]
+        assert [d["tool"] for d in vicino] == ["save_skill"]
+        said = "".join(d["text"] for name, d in reply if name == "delta")
+        assert "I drafted the skill Weekly check-in for you to apply." in said
+        assert await stored() == snapshot and await audits() == audited
+        # MCP cannot apply its own draft; the owner can.
+        assert (
+            await keyed.post(
+                prefix + f"/agent/pending-changes/{change['id']}/apply",
+                json={},
+                headers=api,
+            )
+        ).status_code == 403
+        applied = await client.post(
+            prefix + f"/agent/pending-changes/{change['id']}/apply",
+            json={},
+            headers=browser_headers,
+        )
+        assert applied.status_code == 200, applied.text
+        assert ("Weekly check-in", True, "1. Read the inbox.") in await stored()
+        assert (await audits())[-1] == ("create_agent_skill", "agent")
+        # The Vicino draft now names a taken skill: applying it is refused.
+        clash = await client.post(
+            prefix + f"/agent/pending-changes/{vicino[0]['id']}/apply",
+            json={},
+            headers=browser_headers,
+        )
+        assert clash.json()["detail"]["code"] == "skill_exists"
+
+        # Read only: every skill write is refused and nothing changes.
+        await set_mode("read_only")
+        snapshot, audited = await stored(), await audits()
+        refused = await save(**{**weekly, "name": "Never saved"}, _error=True)
+        assert refused["content"][0]["text"].startswith("read_only:")
+        assert await stored() == snapshot and await audits() == audited
+
+        # Apply directly: create, turn off (other fields kept) and delete save
+        # at once, audited as mcp.
+        await set_mode("apply_directly")
+        made = await save(
+            name="Direct skill", description="When I test", instructions="1. Check."
+        )
+        assert made["status"] == "recorded", made
+        made = {"id": made["record_id"]}
+        off = await save(id=made["id"], enabled=False, expected_revision=1)
+        assert off["status"] == "recorded" and off["revision"] == 2
+        assert ("Direct skill", False, "1. Check.") in await stored()
+        stale = await save(
+            id=made["id"], enabled=True, expected_revision=1, _error=True
+        )
+        assert stale["content"][0]["text"].startswith("stale_revision:")
+        dropped = await mcp.call(
+            "delete_skill",
+            {
+                **ref,
+                "idempotency_key": str(uuid4()),
+                "id": made["id"],
+                "expected_revision": 2,
+            },
+        )
+        assert dropped["status"] == "recorded"
+        assert "Direct skill" not in [name for name, *_ in await stored()]
+        assert (await audits())[-3:] == [
+            ("create_agent_skill", "mcp"),
+            ("edit_agent_skill", "mcp"),
+            ("delete_agent_skill", "mcp"),
+        ]
+        # A new skill needs its text; an edit needs its revision.
+        missing = await save(name="Half a skill", _error=True)
+        assert missing["content"][0]["text"].startswith("invalid_record:")
+
+        # Drafting in the skill dialog: questions, then a draft; nothing saved.
+        snapshot, audited = await stored(), await audits()
+        ask = {"request": "Help me write a month-end review skill", "answers": []}
+        first = await client.post(
+            prefix + "/agent/skills/draft", json=ask, headers=browser_headers
+        )
+        assert first.status_code == 200, first.text
+        question = first.json()["question"]
+        assert question["question"] and question["options"]
+        answers = [{"question": question["question"], "answer": "Sync, then review"}]
+        second = (
+            await client.post(
+                prefix + "/agent/skills/draft",
+                json={**ask, "answers": answers},
+                headers=browser_headers,
+            )
+        ).json()
+        assert "question" in second
+        answers.append({"question": second["question"]["question"], "answer": ""})
+        done = (
+            await client.post(
+                prefix + "/agent/skills/draft",
+                json={**ask, "answers": answers},
+                headers=browser_headers,
+            )
+        ).json()
+        assert done == {
+            "draft": {
+                "name": "Month-end review",
+                "description": "When I ask for month-end review",
+                "instructions": "1. Sync, then review.\n"
+                "2. Tell me what you did and what needs me.",
+            }
+        }
+        # Draft now skips the questions; improving keeps the current text.
+        improved = (
+            await client.post(
+                prefix + "/agent/skills/draft",
+                json={
+                    **ask,
+                    "current": done["draft"],
+                    "draft_now": True,
+                },
+                headers=browser_headers,
+            )
+        ).json()
+        assert improved["draft"]["instructions"].startswith("1. Sync, then review.")
+        assert await stored() == snapshot and await audits() == audited
+        # Browser session only, and only with Vicino on.
+        assert (
+            await keyed.post(prefix + "/agent/skills/draft", json=ask, headers=api)
+        ).status_code == 403
+        current = (await owner("GET", "/agent/settings")).json()
+        await owner(
+            "PUT",
+            "/agent/settings",
+            {
+                "enabled": False,
+                "mode": current["mode"],
+                "instructions": current["instructions"],
+                "expected_revision": current["revision"],
+            },
+        )
+        off_draft = await client.post(
+            prefix + "/agent/skills/draft", json=ask, headers=browser_headers
+        )
+        assert off_draft.json()["detail"]["code"] == "agent_disabled"
     await engine.dispose()

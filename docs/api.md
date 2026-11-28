@@ -1140,15 +1140,23 @@ the text when applied; an applied draft based on an older revision is
 ## Agent skills
 
 Named instructions an agent loads when a request matches them
-([TDD 26](tdds/26-agent-skills.md)), per Entity. Reading is open to any caller
-with Entity access, including API keys; creating, editing and deleting is
-browser-session only (`403` for API keys), so no agent writes its own
-instructions. Names are unique per Entity ignoring case (`409 skill_exists`).
-Edits and deletes take `expected_revision` (`409 stale_revision`). The catalog
-adds two reads: `list_skills` (enabled skills' `name` and `description`) and
-`load_skill` (`{name}` → `{name, description, instructions}`;
-`404 skill_not_found` when no enabled skill has that name). A skill cannot
-widen the catalog, Agent mode or Entity.
+([TDD 26](tdds/26-agent-skills.md)), per Entity. Any caller with Entity access,
+including API keys, reads and writes them over REST; API-key writes apply
+directly like other REST writes and are audited as `direct_api`. Names are unique
+per Entity ignoring case (`409 skill_exists`). Edits and deletes take
+`expected_revision` (`409 stale_revision`).
+
+The catalog (built-in agent and MCP) has two reads and two writes:
+
+- `list_skills` (`{include_disabled?}`) → `{skills: [{id, name, description, enabled, revision}]}`, enabled only unless `include_disabled`.
+- `load_skill` (`{name}`) → `{id, name, description, instructions, revision}`; `404 skill_not_found` when no enabled skill has that name.
+- `save_skill` (`{id?, name?, description?, instructions?, enabled?, expected_revision?}`): without `id`, creates a skill and needs name, description and instructions (on unless `enabled` is false); with `id` and `expected_revision`, changes it, and fields left out keep their values. Otherwise `invalid_record`.
+- `delete_skill` (`{id, expected_revision}`).
+
+The writes follow the Agent mode: Read only refuses them (`read_only`), Ask first
+drafts a Pending change the owner applies, Apply directly saves at once, audited
+as `mcp` or `agent`. A skill cannot widen the catalog, Agent mode or Entity, and
+its text stays fenced in the agent's prompt.
 
 | Method | Suffix | Body / result |
 | --- | --- | --- |
@@ -1156,6 +1164,7 @@ widen the catalog, Agent mode or Entity.
 | POST | `/agent/skills` | `{name (1-60), description (1-300), instructions (Markdown, 1-20,000), enabled}` → the skill |
 | PUT | `/agent/skills/{skill_id}` | The same plus `expected_revision` → the skill, revision + 1 |
 | DELETE | `/agent/skills/{skill_id}` | `{expected_revision}` → `{id, deleted: true}` |
+| POST | `/agent/skills/draft` | Browser session only (`403` for API keys); needs Vicino on (`409 agent_disabled`) and the User's model key. `{request (1-2,000), current?: {name, description, instructions}, answers: [{question, answer}] (≤ 3), draft_now?}` → `{question: {question, why, options}}` or `{draft: {name, description, instructions}}`. The third answer or `draft_now` always returns a draft. Stores nothing; `502 draft_failed` when the model fails, `429 agent_busy` when every reply slot is taken |
 
 ## Agent conversations
 

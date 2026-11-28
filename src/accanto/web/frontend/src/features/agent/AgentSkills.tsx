@@ -1,6 +1,12 @@
-import { useState } from "react";
-import { type AgentSkill, type SkillInput, agent } from "../../lib/agentStream";
-import { loadResource } from "../../lib/api";
+import { type ReactNode, useState } from "react";
+import {
+  type AgentSkill,
+  type SkillDraftRequest,
+  type SkillFields,
+  type SkillInput,
+  agent,
+} from "../../lib/agentStream";
+import { ApiError, type BrowserSession, loadResource } from "../../lib/api";
 import { Dialog, Field, Tip } from "../../ui";
 import { type ScreenProps, useLoad } from "../workspace/shared";
 import { Markdown } from "./Markdown";
@@ -8,11 +14,13 @@ import "./agent.css";
 
 const BLANK: SkillInput = { name: "", description: "", instructions: "", enabled: true };
 
+type Credentials = (signIn?: boolean) => Promise<BrowserSession>;
+
 /**
  * The Entity's skills: named instructions Vicino loads when a request matches their
- * description. Only a browser session changes them; they never widen the Agent mode.
+ * description. Agents may change them too, through the Agent mode; they never widen it.
  */
-export function AgentSkills(p: ScreenProps) {
+export function AgentSkills(p: ScreenProps & { credentials: Credentials; vicino: boolean }) {
   const path = agent.skillsPath(p.entity.id);
   const [attempt, setAttempt] = useState(0);
   const state = useLoad(
@@ -36,7 +44,8 @@ export function AgentSkills(p: ScreenProps) {
             Vicino loads a skill when your request matches it.
             <Tip label="About skills">
               Skills are instructions, like a step-by-step month-end close. They cannot change what
-              Vicino may do or the Agent mode. MCP clients can read them.
+              Vicino may do or the Agent mode. Vicino and MCP clients can read them, and change them
+              as the Agent mode allows.
             </Tip>
           </small>
         </div>
@@ -133,6 +142,21 @@ export function AgentSkills(p: ScreenProps) {
           title={editing.skill ? `Edit ${editing.skill.name}` : "New skill"}
           form={editing.form}
           busy={p.busy}
+          helper={
+            p.vicino
+              ? (fields) => (
+                  <SkillHelper
+                    entityId={p.entity.id}
+                    credentials={p.credentials}
+                    form={fields}
+                    editing={Boolean(editing.skill)}
+                    onDraft={(draft) =>
+                      setEditing((now) => now && { ...now, form: { ...now.form, ...draft } })
+                    }
+                  />
+                )
+              : undefined
+          }
           onChange={(form) => setEditing({ ...editing, form })}
           onClose={() => setEditing(null)}
           onSave={() =>
@@ -156,6 +180,8 @@ function SkillDialog(p: {
   title: string;
   form: SkillInput;
   busy: boolean;
+  /** Drafting with Vicino, when it is on for this Entity. */
+  helper?: (form: SkillInput) => ReactNode;
   onChange: (form: SkillInput) => void;
   onClose: () => void;
   onSave: () => void;
@@ -171,6 +197,7 @@ function SkillDialog(p: {
         }}
       >
         <div className="dlg-b skill-fields">
+          {p.helper?.(p.form)}
           <Field label="Name">
             <input
               className="input"
@@ -227,5 +254,145 @@ function SkillDialog(p: {
         </div>
       </form>
     </Dialog>
+  );
+}
+
+type Question = { question: string; why: string; options: string[] };
+
+/**
+ * Ask Vicino to draft or improve the skill: it may ask up to three short questions,
+ * then fills the fields for the owner to review. Nothing is saved until they press Save.
+ */
+function SkillHelper(p: {
+  entityId: string;
+  credentials: Credentials;
+  form: SkillInput;
+  editing: boolean;
+  onDraft: (draft: SkillFields) => void;
+}) {
+  const [request, setRequest] = useState("");
+  const [answers, setAnswers] = useState<SkillDraftRequest["answers"]>([]);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [answer, setAnswer] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [note, setNote] = useState("");
+  const ask = async (next: SkillDraftRequest["answers"], draftNow = false) => {
+    setWaiting(true);
+    setNote("");
+    try {
+      const { name, description, instructions } = p.form;
+      const reply = await agent.draftSkill(await p.credentials(), p.entityId, {
+        request: request.trim(),
+        current:
+          name || description || instructions ? { name, description, instructions } : undefined,
+        answers: next,
+        draft_now: draftNow,
+      });
+      if ("question" in reply) {
+        setAnswers(next);
+        setQuestion(reply.question);
+        setAnswer("");
+      } else {
+        p.onDraft(reply.draft);
+        setAnswers([]);
+        setQuestion(null);
+        setRequest("");
+        setNote("Filled in by Vicino. Review it, then save.");
+      }
+    } catch (error) {
+      setNote(error instanceof ApiError ? error.message : "Vicino could not draft this skill.");
+    } finally {
+      setWaiting(false);
+    }
+  };
+  const reply = (text: string) =>
+    question && void ask([...answers, { question: question.question, answer: text }]);
+  return (
+    <fieldset className="skill-helper" aria-label="Draft with Vicino">
+      {question ? (
+        <div className="skill-question" aria-live="polite">
+          <b>{question.question}</b>
+          {question.why && <small className="note">{question.why}</small>}
+          {question.options.length > 0 && (
+            <div className="skill-options">
+              {question.options.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="btn sm"
+                  disabled={waiting}
+                  onClick={() => reply(option)}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="skill-ask">
+            <input
+              className="input"
+              aria-label="Your answer"
+              placeholder="Or your own words"
+              maxLength={1000}
+              value={answer}
+              disabled={waiting}
+              onChange={(event) => setAnswer(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  if (answer.trim()) reply(answer.trim());
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn sm"
+              disabled={waiting || !answer.trim()}
+              onClick={() => reply(answer.trim())}
+            >
+              Answer
+            </button>
+            <button
+              type="button"
+              className="btn quiet sm"
+              disabled={waiting}
+              onClick={() => void ask(answers, true)}
+            >
+              Draft now
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="skill-ask">
+          <input
+            className="input"
+            aria-label="Ask Vicino"
+            placeholder={
+              p.editing ? "Ask Vicino to improve this skill" : "Ask Vicino to draft a skill"
+            }
+            maxLength={2000}
+            value={request}
+            disabled={waiting}
+            onChange={(event) => setRequest(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                if (request.trim()) void ask([]);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn sm"
+            disabled={waiting || !request.trim()}
+            onClick={() => void ask([])}
+          >
+            Ask
+          </button>
+        </div>
+      )}
+      {waiting && <small className="note">Vicino is thinking…</small>}
+      {note && !waiting && <output className="note">{note}</output>}
+    </fieldset>
   );
 }

@@ -1371,6 +1371,12 @@ export function PendingCard({
             Replaces your instructions as of revision {plain(input.expected_revision)}.
           </small>
         </div>
+      ) : change.tool === "save_skill" && input.instructions ? (
+        <div className="agent-md-draft">
+          <b>{plain(input.name ?? (input.id ? change.labels?.[String(input.id)] : ""))}</b>
+          {input.description != null && <small className="note">{plain(input.description)}</small>}
+          <Markdown text={plain(input.instructions)} />
+        </div>
       ) : editable ? (
         <div className="agent-fields">
           {ACTIVITY_FIELDS.map((field) => (
