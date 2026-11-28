@@ -268,9 +268,11 @@ def test_agent_journey(tmp_path):
         # are not imported.
         assert before == 18, before
 
-        # The background proposal run proposes for every waiting item, in steps
-        # on the server, and records nothing.
-        button("Propose with agent")
+        # Sync & propose: one click syncs, then the background proposal run
+        # proposes for every waiting item, in steps on the server, and records
+        # nothing.
+        button("Sync & propose")
+        until("/Synced/.test(document.querySelector('.ix-toast')?.textContent ?? '')")
         until(
             "/Proposals ready/.test(document.querySelector('.ix-ready')?.textContent)"
         )

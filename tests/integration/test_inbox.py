@@ -15,13 +15,14 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
-from sqlalchemy import event, func, insert, select
+from sqlalchemy import event, func, insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from accanto.app import create_app
 from accanto.config import settings
 from accanto.db import get_session
 from accanto.domains.inbox import StagedTransactionInput
+from accanto.models import agent as a
 from accanto.models import inbox as st
 from accanto.models import monthly as m
 from accanto.services.access import RejectionError, issue_session
@@ -211,6 +212,7 @@ async def scenario():
         update={
             "source_secret_key": SecretStr(Fernet.generate_key().decode()),
             "ynab_api_url": "http://fake-ynab/v1",
+            "agent_model": "stub",
             "browser_origin": "http://test",
             "browser_csrf_secret": SecretStr("synthetic-inbox-csrf-secret-long-enough"),
         }
@@ -426,6 +428,38 @@ async def scenario():
         again = await client.post(prefix + sync_path)
         assert again.json()["counts"]["added"] == 0
         assert again.json()["counts"]["unchanged"] == 0  # delta returned nothing
+
+        # Sync and propose: the sync stands when the run cannot start, and says why.
+        both_path = f"/sources/{source['id']}/sync-and-propose"
+        off = await client.post(prefix + both_path)
+        assert off.status_code == 200, off.text
+        assert off.json()["counts"]["added"] == 0 and off.json()["proposals"] is None
+        assert off.json()["proposal_error"]["code"] == "agent_disabled"
+        async with sessions() as session, session.begin():
+            await session.execute(
+                insert(a.settings).values(
+                    entity_id=entity_id, enabled=True, mode="read_only"
+                )
+            )
+        read_only = (await client.post(prefix + both_path)).json()
+        assert read_only["proposal_error"]["code"] == "read_only"
+        assert (await client.get(prefix + "/inbox/proposal-run")).json()[
+            "blocked"
+        ] == "read_only"
+        async with sessions() as session, session.begin():
+            await session.execute(
+                update(a.settings)
+                .where(a.settings.c.entity_id == entity_id)
+                .values(mode="ask_first")
+            )
+        started = (await client.post(prefix + both_path)).json()
+        assert started["proposal_error"] is None
+        assert started["proposals"]["run"]["state"] == "queued"
+        assert (
+            started["proposals"]["waiting"] == 6 and not started["proposals"]["blocked"]
+        )
+        # No runner here; stop the run so the manual proposals below stand alone.
+        await client.delete(prefix + "/inbox/proposal-run")
 
         # Proposals for every item create no entries; dry runs store rejections.
         # Guilt-free spending's assignment is a Spending subcategory (TDD 07).

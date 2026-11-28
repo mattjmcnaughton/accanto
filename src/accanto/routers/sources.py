@@ -22,7 +22,7 @@ from accanto.dtos.inbox import (
 )
 from accanto.integrations.ynab import SourceError, YnabClient, YnabSource
 from accanto.routers.authentication import BrowserToken, Session, Token
-from accanto.services import inbox
+from accanto.services import inbox, inbox_proposals
 from accanto.services.access import RejectionError
 from accanto.services.entity_members import require_owner
 from accanto.services.monthly import authorize, write
@@ -265,3 +265,26 @@ async def sync_source(
     row, secret = await inbox.source_secret(session, token, entity_id, source_id, key)
     source = YnabSource(client(request, secret), row["external_ref"], row["start_date"])
     return await inbox.sync(session, token, entity_id, source_id, source)
+
+
+@router.post("/{source_id}/sync-and-propose")
+async def sync_and_propose(
+    entity_id: UUID,
+    source_id: UUID,
+    request: Request,
+    session: Session,
+    token: Token,
+):
+    """Sync, then start the proposal run. The sync stands when the run cannot
+    start; `proposal_error` says why."""
+    synced = await sync_source(entity_id, source_id, request, session, token)
+    proposals, error = None, None
+    try:
+        proposals = await inbox_proposals.start_run(
+            session, token, entity_id, request.app.state.auth_settings
+        )
+    except RejectionError as rejection:
+        if rejection.status == 401:
+            raise
+        error = {"code": rejection.code, "message": rejection.message}
+    return {**synced, "proposals": proposals, "proposal_error": error}

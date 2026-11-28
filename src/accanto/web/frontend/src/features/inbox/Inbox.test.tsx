@@ -1199,3 +1199,77 @@ it("creates a fixed cost as a new line in a Plan's draft, keeping the draft's ot
     completion: { category: "fixed_cost", assignment: "fc-gym" },
   });
 });
+
+it("syncs and starts the proposal run in one click, and explains when it cannot propose", async () => {
+  const connected = {
+    id: "s",
+    kind: "ynab",
+    name: "Example Plan",
+    external_ref: "x",
+    start_date: "2026-11-01",
+    connected: true,
+    synced: true,
+    last_synced_at: "2026-11-19T00:00:00Z",
+    accounts: [{ id: "a", name: "Example Checking" }],
+    waiting: 1,
+    revision: 1,
+  };
+  let blocked: string | null = "read_only";
+  const view = (state: string | null) => ({
+    run: state && {
+      id: "r",
+      state,
+      steps: 0,
+      counts: {},
+      error_code: null,
+      started_at: "",
+      finished_at: null,
+    },
+    waiting: 1,
+    proposed: 0,
+    needs_you: 0,
+    chunk: 25,
+    blocked,
+  });
+  const posts: string[] = [];
+  let runState: string | null = null;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const url = String(path);
+    if (init?.method === "POST") {
+      posts.push(url);
+      runState = "queued";
+      const counts = { added: 1, changed: 0, removed: 0, conflicts: 0 };
+      return new Response(
+        JSON.stringify({ counts, proposals: view("queued"), proposal_error: null }),
+      );
+    }
+    if (url.endsWith("/proposal-run")) return new Response(JSON.stringify(view(runState)));
+    if (url.endsWith("/sources")) return new Response(JSON.stringify([connected]));
+    if (url.endsWith("/inbox")) return new Response(JSON.stringify([item({})]));
+    return new Response("[]");
+  });
+  const screenFor = (refresh: number) => (
+    <Inbox
+      entity={session.entities[0]}
+      concealed={false}
+      busy={false}
+      refresh={refresh}
+      guard={() => true}
+      dirty={() => {}}
+      save={() => {}}
+      credentials={async () => session}
+    />
+  );
+  const { rerender } = render(screenFor(0));
+  const button = await screen.findByRole("button", { name: "Sync & propose" });
+  await waitFor(() => expect(button.getAttribute("title")).toMatch(/Can't propose: .*Read only/));
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+
+  blocked = null;
+  rerender(screenFor(1));
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
+  await waitFor(() => expect(posts).toEqual(["/api/entities/e/sources/s/sync-and-propose"]));
+  expect(await screen.findByText(/Agent proposing/)).toBeDefined();
+  expect(await screen.findByText(/Synced Example Plan: 1 new/)).toBeDefined();
+});

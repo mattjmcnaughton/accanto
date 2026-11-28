@@ -2,7 +2,6 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type BrowserSession, type LoadState } from "../../lib/api";
 import { destinations } from "../../lib/destinations";
 import { decimalToCents, fmtDay, fmtMonth, fmtShort, formatMoney, money } from "../../lib/format";
-import { inboxRowsCommitted } from "../../lib/screenTiming";
 import {
   type Completion,
   type InboxCategory,
@@ -14,6 +13,7 @@ import {
 } from "../../lib/inbox";
 import { monthly } from "../../lib/monthly";
 import { savings } from "../../lib/savings";
+import { inboxRowsCommitted } from "../../lib/screenTiming";
 import { matches } from "../../lib/search";
 import { spendingSubcategories } from "../../lib/spendingSubcategories";
 import { tags } from "../../lib/tags";
@@ -26,8 +26,8 @@ import {
   fixedCostsOf,
   planDrafts,
 } from "../create/create";
-import { FREQUENCIES, type Frequency } from "../workspace/planWorksheetModel";
 import { LoadProblem, LoadingCard } from "../workspace/Activity";
+import { FREQUENCIES, type Frequency } from "../workspace/planWorksheetModel";
 import { type ScreenProps, keysBelongElsewhere, sourceChoices, useLoad } from "../workspace/shared";
 import {
   CATEGORIES,
@@ -1534,17 +1534,26 @@ export function Inbox(
     view === "waiting" && !counts.waiting
       ? left.filter((i) => i.status === "waiting" && !pendingIds.has(i.id))
       : [];
-  async function sync(target = source) {
+  async function sync(target = source, propose = false) {
     if (!target || syncing) return;
     setSyncing(target.name);
-    const result = await run<{ counts: Record<string, number> }>(
-      inbox.sync(p.entity.id, target.id),
-    ).finally(() => setSyncing(null));
-    if (result)
-      setToast({
-        text: `Synced ${target.name}: ${result.counts.added} new, ${result.counts.changed} changed, ${result.counts.removed + result.counts.conflicts} removed or in conflict.`,
-      });
+    const result = await run<{
+      counts: Record<string, number>;
+      proposals?: ProposalRun | null;
+      proposal_error?: { code: string } | null;
+    }>((propose ? inbox.syncAndPropose : inbox.sync)(p.entity.id, target.id)).finally(() =>
+      setSyncing(null),
+    );
+    if (!result) return;
+    if (result.proposals) setProposals(result.proposals);
+    const why = result.proposal_error && RUN_ERRORS[result.proposal_error.code];
+    setToast({
+      text: `Synced ${target.name}: ${result.counts.added} new, ${result.counts.changed} changed, ${result.counts.removed + result.counts.conflicts} removed or in conflict.${result.proposal_error ? ` Not proposing: ${why ?? "the agent cannot run."}` : ""}`,
+      tone: result.proposal_error ? "warn" : undefined,
+    });
   }
+  /** Why Sync & propose can only sync now, shown as its tooltip. */
+  const proposeBlocked = proposals?.blocked ? RUN_ERRORS[proposals.blocked] : null;
 
   const note: NoteEdit = {
     text: noting?.text ?? null,
@@ -1589,6 +1598,21 @@ export function Inbox(
             ) : (
               "Sync now"
             )}
+          </button>
+        )}
+        {source && !flow && (
+          <button
+            type="button"
+            className="btn sm"
+            disabled={busy || Boolean(syncing) || proposing || Boolean(proposeBlocked)}
+            title={
+              proposeBlocked
+                ? `Can't propose: ${proposeBlocked}`
+                : "Sync, then the agent proposes for new items. Records nothing."
+            }
+            onClick={() => void sync(source, true)}
+          >
+            Sync &amp; propose
           </button>
         )}
         {flow ? (
