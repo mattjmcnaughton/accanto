@@ -25,6 +25,7 @@ from accanto.routers import (
     entity_members,
     health,
     inbox,
+    money_system,
     monthly,
     notifications,
     projections,
@@ -192,6 +193,7 @@ def create_app() -> FastAPI:
     app.include_router(tags.router)
     app.include_router(spending_subcategories.router)
     app.include_router(spending_alerts.router)
+    app.include_router(money_system.router)
     app.include_router(balances.router)
     app.include_router(api_keys.router)
     app.include_router(notifications.router)

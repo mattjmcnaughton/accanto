@@ -49,7 +49,7 @@ configuration is implicitly authorized by the local implementation.
    head`; for an existing database, use the same additive upgrade path. Do not
    reset, recreate, truncate or downgrade a populated database to repair startup.
    Serialize migrations and hold traffic if compatibility is uncertain. The current
-   supported revision is `7d050`.
+   supported revision is `7f052`.
 3. Create/configure a distinct runtime login through the provider's approved secret
    path. It must own no tables/schema, have no superuser/BYPASSRLS/role administration,
    and have no inherited privileged roles or ability to disable triggers. Apply the
@@ -265,6 +265,15 @@ Reapply the runtime grants so `accanto_app` can use it and its identity sequence
 `GRANT SELECT, INSERT, UPDATE, DELETE ON access_request TO accanto_app;`
 `GRANT USAGE, SELECT ON SEQUENCE access_request_id_seq TO accanto_app;`
 (or rerun the whole recipe). The downgrade drops the requests.
+
+`7f052` adds the Money system ([TDD 27](../tdds/27-money-system.md)): new tables
+`money_system_version` and `money_system_version_routine`, both rejecting UPDATE
+and DELETE by trigger. Additive, no backfill; `7e051` code never reads them.
+Versions are append-only, so grant only what the app needs:
+`GRANT SELECT, INSERT ON money_system_version, money_system_version_routine TO accanto_app;`
+`GRANT USAGE, SELECT ON SEQUENCE money_system_version_id_seq TO accanto_app;`
+(rerunning the whole recipe also grants UPDATE and DELETE, which the triggers
+still refuse). The downgrade drops every saved version.
 These are compatibility prerequisites, not
 proof every older app is safe. An earlier image's `/readyz` either accepts any
 revision or pins `5k019` and refuses `5l020`; neither answer is the compatibility

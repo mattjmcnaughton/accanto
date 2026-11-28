@@ -14,6 +14,7 @@ import { activityPage } from "./activity";
 import * as data from "./fixtures";
 import { payoffSchedules } from "./loans";
 import * as projection from "./projections";
+import { moneySystemRead } from "./moneySystem";
 import { routineList } from "./routines";
 import { scheduleList } from "./schedules";
 import { alertList } from "./spendingAlerts";
@@ -88,6 +89,11 @@ const resources = {
     empty: [],
   },
   routines: { path: `${entity}/routines`, loaded: routineList(), empty: [] },
+  moneySystem: {
+    path: `${entity}/money-system`,
+    loaded: moneySystemRead(),
+    empty: { latest: null, versions: [], count: 0 },
+  },
   schedules: { path: `${entity}/schedules`, loaded: scheduleList(), empty: [] },
   spendingAlerts: {
     path: `${entity}/spending-alerts`,

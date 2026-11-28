@@ -25,6 +25,7 @@ import { Routines } from "../routines/Routines";
 import { Savings } from "../savings/Savings";
 import { Schedules } from "../schedules/Schedules";
 import { Settings } from "../settings/Settings";
+import { MoneySystem } from "../system/MoneySystem";
 import { ActivityScreen } from "./Activity";
 import { type Action, AskBar } from "./AskBar";
 import { CreateEntityDialog, EntityMenu, EntitySwitcher, createEntity } from "./Entities";
@@ -39,6 +40,7 @@ export const SCREENS = [
   "inbox",
   "review",
   "plans",
+  "system",
   "routines",
   "schedules",
   "alerts",
@@ -78,6 +80,7 @@ const NAV: { group: string; items: [Screen, string][] }[] = [
     group: "Planning",
     items: [
       ["plans", "Plans"],
+      ["system", "Money system"],
       ["projections", "Projections"],
     ],
   },
@@ -847,6 +850,7 @@ export function Workspace({
                     open={(to, m) => go(to, false, m ?? month)}
                   />
                 )}
+                {screen === "system" && <MoneySystem {...props} />}
                 {screen === "schedules" && <Schedules {...props} />}
                 {screen === "alerts" && <Alerts {...props} />}
                 {screen === "projections" && (

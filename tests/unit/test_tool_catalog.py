@@ -33,6 +33,7 @@ CATALOG_NAMES = [
     "get_agent_instructions",
     "list_skills",
     "load_skill",
+    "get_money_system",
     "get_settings",
     "list_pending_changes",
     "sync_source",
@@ -76,6 +77,7 @@ CATALOG_NAMES = [
     "skip_schedule_date",
     "save_spending_alert",
     "delete_spending_alert",
+    "save_money_system_version",
     "save_routine",
 ]
 

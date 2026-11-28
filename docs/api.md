@@ -91,6 +91,9 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}` | `{skipped, note, expected_revision}` skips or reopens the occurrence (0 before it is stored) |
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}/steps/{step_id}` | `{status, note?}`: `done`, `skipped` or `null` to clear |
 | GET | `/setup` | Home's setup checklist: `{transactions_connected, balances_added, plan_created, inbox_waiting, assistant_enabled}` in one query. UI-only; not an agent tool |
+| GET | `/money-system` | The latest version in full and up to 100 summaries, newest first, with `count` ([Money system](#money-system)) |
+| GET | `/money-system/versions/{number}` | One saved version with its body and linked Routines |
+| POST | `/money-system/versions` | `{body, note, routine_ids, expected_number}`; saves the next version |
 | GET | `/spending-alerts` | This month's Spending alerts with their Plan amount and progress ([Spending alerts](#spending-alerts)) |
 | POST | `/spending-alerts` | `{category, spending_subcategory_id?, fixed_cost_id?, thresholds}`; one per target |
 | PUT | `/spending-alerts/{alert_id}` | `{thresholds, expected_revision}` |
@@ -435,6 +438,18 @@ paired, linked or ignored automatically.
 Rejections: `schedule_not_found` (404); `invalid_schedule`, `invalid_cadence`,
 `invalid_line`, `not_scheduled`, `not_skipped`, `occurrence_passed` (422);
 `occurrence_staged`, `stale_revision` (409).
+
+## Money system
+
+The Money system ([TDD 27](tdds/27-money-system.md)) is one Markdown document per
+Entity, saved as numbered versions that are never changed. A version has
+`number`, `body` (1–20,000 characters), `note` (up to 200), `saved_at`,
+`saved_by` (the saving User's email, or null), `interface` (`browser`,
+`direct_api`, `mcp` or `agent`) and `routines` (`{uuid, name, active}`; an archived
+Routine stays linked). `POST /money-system/versions` takes `expected_number`, the
+latest version's number (0 before the first). Rejections: `stale_revision` (409,
+a newer version exists), `record_not_found` (404, an unknown version or a Routine
+outside the Entity), 422 for a blank body.
 
 ## Spending alerts
 
