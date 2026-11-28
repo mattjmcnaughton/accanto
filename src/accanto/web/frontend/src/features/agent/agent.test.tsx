@@ -771,6 +771,90 @@ it("opens the latest conversation, reopens an older one from History, and archiv
   expect(String(archived?.[0])).toMatch(/\/conversations\/c-new\/archive$/);
 });
 
+it("lists History in a sidebar when the panel is wide, but not on a phone", async () => {
+  const summary = (id: string, title: string) => ({
+    id,
+    title,
+    message_count: 2,
+    created_at: "2026-11-20T09:00:00Z",
+    updated_at: "2026-11-20T09:00:00Z",
+  });
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const url = String(path);
+    if (url.endsWith("/settings"))
+      return json({ enabled: true, mode: "ask_first", instructions: "", revision: 1 });
+    if (url.endsWith("/conversations"))
+      return json([summary("c-new", "Newer question"), summary("c-old", "Older question")]);
+    if (url.endsWith("/conversations/c-old"))
+      return json([
+        {
+          id: "m2",
+          role: "agent",
+          content: "Synthetic older answer",
+          image_count: 0,
+          pending_change_ids: [],
+          created_at: "2026-11-20T09:00:00Z",
+        },
+      ]);
+    if (init?.method === "POST") return json({ archived: true });
+    return json([]);
+  });
+  // jsdom lays nothing out: the panel reports 900px wide to its observer.
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(900);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private seen: () => void) {}
+      observe() {
+        this.seen();
+      }
+      disconnect() {}
+    },
+  );
+  const panel = () => (
+    <AgentPanel
+      entity={entity}
+      busy={false}
+      refresh={0}
+      screen="home"
+      month="2026-11"
+      credentials={async () => session}
+      save={vi.fn()}
+      close={vi.fn()}
+      openSettings={vi.fn()}
+      changed={vi.fn()}
+    />
+  );
+  vi.stubGlobal("innerWidth", 1600);
+  render(panel());
+  const side = await screen.findByRole("navigation", { name: "Conversations" });
+  await within(side).findByRole("button", { name: /^Older question/ });
+  // The sidebar replaces the History tab and the header's New button.
+  expect(screen.queryByRole("button", { name: "History" })).toBeNull();
+  fireEvent.click(within(side).getByRole("button", { name: /^Older question/ }));
+  expect(await screen.findByText("Synthetic older answer")).toBeInTheDocument();
+  expect(within(side).getByRole("button", { name: /^Older question/ })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  fireEvent.click(within(side).getByRole("button", { name: 'Archive "Newer question"' }));
+  await waitFor(() =>
+    expect(within(side).queryByRole("button", { name: /^Newer question/ })).toBeNull(),
+  );
+  expect(String(fetch.mock.calls.find(([, init]) => init?.method === "POST")?.[0])).toMatch(
+    /\/conversations\/c-new\/archive$/,
+  );
+  fireEvent.click(within(side).getByRole("button", { name: "New conversation" }));
+  expect(screen.queryByText("Synthetic older answer")).toBeNull();
+
+  // A phone sheet as wide as the screen keeps the History tab.
+  cleanup();
+  vi.stubGlobal("innerWidth", 740);
+  render(panel());
+  expect(await screen.findByRole("button", { name: "History" })).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Conversations" })).toBeNull();
+});
+
 it("sends on Enter and Shift+Enter, starts a new line at the caret on Alt or Ctrl+Enter, and waits out an input method", async () => {
   const sent: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {

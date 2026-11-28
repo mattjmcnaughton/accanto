@@ -572,6 +572,41 @@ def test_agent_journey(tmp_path):
         assert "Read only" in last_reply()
         assert waiting() == before
 
+        # Full screen on a desktop lists History in a sidebar, newest first:
+        # open an older conversation, archive another, and leave full screen,
+        # where the narrow panel has the History button again.
+        button("Full screen", ".agent")
+        side = ".agent-side .agent-conv"
+        until(f"document.querySelectorAll({side!r}).length >= 3")
+        assert value(
+            "String(!!document.querySelector('.agent [aria-label=History]'))"
+        ) == ("false")
+        older = value(
+            f"document.querySelectorAll({side!r})[1]"
+            ".querySelector('.agent-conv-title').textContent"
+        )
+        browser("click", f"{side}:nth-child(2) .agent-conv-open")
+        until(
+            f"document.querySelectorAll({side!r})[1]"
+            ".querySelector('[aria-current=true]') !== null"
+        )
+        idle()
+        assert " ".join(text(".agent .agent-msg.owner").split()).startswith(
+            older.rstrip("…")
+        )
+        rows = int(value(f"String(document.querySelectorAll({side!r}).length)"))
+        browser("hover", f"{side}:nth-child(3)")
+        browser("click", f"{side}:nth-child(3) [aria-label^=Archive]")
+        until(f"document.querySelectorAll({side!r}).length === {rows - 1}")
+        button("Full screen", ".agent")
+        until("!document.querySelector('.agent-side')")
+        # Reopened, the panel reads History again: the archived one stays hidden.
+        button("Close Vicino", ".agent")
+        button("Vicino")
+        button("History", ".agent")
+        history = "document.querySelectorAll('.agent-history .agent-conv').length"
+        until(f"{history} === {rows - 1}")
+
         # Inbox zero: ignore everything still waiting from the selection bar.
         # The inbox says it is all done, counts only this visit's decisions and
         # opens this month's Review.

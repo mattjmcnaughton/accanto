@@ -547,6 +547,76 @@
   outline: 2px solid var(--brand);
 }
 
+/* A wide panel lists History in a sidebar beside the chat: the header spans both columns, and
+   everything else stacks in the second, with the log taking the spare height. */
+.agent.side {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  gap: 10px 12px;
+}
+/* The resize handle stays absolutely placed against the whole panel. */
+.agent.side > :not(.agent-resize) {
+  grid-column: 2;
+}
+.agent.side > .agent-h {
+  grid-column: 1 / -1;
+}
+.agent.side > .agent-side {
+  grid-column: 1;
+  grid-row: 2 / -1;
+}
+.agent.side > .agent-bar {
+  grid-row: 2;
+}
+.agent.side > .agent-logwrap,
+.agent.side > .agent-log {
+  grid-row: 3;
+}
+.agent.side > .agent-compose {
+  grid-row: 5;
+}
+/* Full screen: the sidebar at the edge, the chat at a readable width beside it. */
+.app.with-agent .agent.full.side {
+  padding-inline: 12px;
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+.agent.full.side > :not(.agent-h, .agent-side, .agent-resize) {
+  width: 100%;
+  max-width: 800px;
+  justify-self: center;
+}
+.agent-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding-right: 8px;
+  border-right: 1px solid var(--line);
+}
+.agent-side-new {
+  justify-content: flex-start;
+}
+.agent-side .agent-history {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.agent-side .agent-conv-open {
+  padding: 6px 8px;
+}
+/* Archive shows on the row being pointed at or focused, so the list stays quiet. */
+.agent-side .agent-conv .icon-btn {
+  opacity: 0;
+}
+.agent-side .agent-conv:hover .icon-btn,
+.agent-side .agent-conv:focus-within .icon-btn {
+  opacity: 1;
+}
+
 /* History: one row per active conversation, newest first. */
 .agent-history {
   gap: 4px;
@@ -575,8 +645,13 @@
   text-align: left;
   border-radius: 10px;
 }
-.agent-conv-open[aria-current="true"] {
-  box-shadow: inset 3px 0 0 var(--brand);
+/* The open conversation: a brand-tinted row with a bold title, apart from the hover wash. */
+.agent-conv:has([aria-current="true"]),
+.agent-conv:has([aria-current="true"]):hover {
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+}
+.agent-conv-open[aria-current="true"] .agent-conv-title {
+  font-weight: 600;
 }
 .agent-conv-title {
   max-width: 100%;
