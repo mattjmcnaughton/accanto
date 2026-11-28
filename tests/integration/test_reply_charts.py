@@ -1,0 +1,183 @@
+"""Reply charts over HTTP with the stub model and real PostgreSQL.
+
+show_chart builds each chart on the server from recorded activity or Reviews;
+the turn streams it as a chart frame and stores it with the reply. Synthetic
+data only; figures are worked out by hand in the comments.
+"""
+
+import asyncio
+import os
+from uuid import uuid4
+
+import httpx
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import insert
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from accanto.app import create_app
+from accanto.config import settings
+from accanto.db import get_session
+from accanto.models import monthly as m
+from accanto.services.access import issue_session
+from accanto.services.api_keys import issue_key
+from accanto.services.browser_auth import csrf_token
+from tests.integration.test_agent_turns import frames
+
+URL = os.environ.get("ACCANTO_TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="Requires isolated Postgres")
+MONTHS = ["May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026"]
+
+
+def test_reply_charts_come_from_records_and_are_stored():
+    asyncio.run(scenario())
+
+
+async def scenario():
+    assert URL and URL.rsplit("/", 1)[-1].endswith("_test")
+    engine = create_async_engine(URL)
+    sessions = async_sessionmaker(engine)
+    async with sessions() as db, db.begin():
+        user = await db.scalar(
+            insert(m.users)
+            .values(issuer="reply-chart-test", subject=str(uuid4()))
+            .returning(m.users.c.id)
+        )
+        entity = await db.scalar(
+            insert(m.entities)
+            .values(owner_id=user, name="Synthetic chart Entity", time_zone="UTC")
+            .returning(m.entities.c.uuid)
+        )
+        key = await issue_key(db, user, "Synthetic chart key")
+        browser = await issue_session(db, user)
+
+    config = settings.model_copy(
+        update={
+            "browser_origin": "http://test",
+            "browser_csrf_secret": SecretStr("synthetic-chart-csrf-secret-long-enough"),
+            "agent_model": "stub",
+        }
+    )
+    app = create_app()
+    app.state.auth_settings = config
+    app.state.sessions = sessions
+
+    async def dependency():
+        async with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_session] = dependency
+    prefix = f"/api/entities/{entity}"
+    headers = {
+        "Origin": "http://test",
+        "X-CSRF-Token": csrf_token(browser["token"], config),
+    }
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            cookies={"accanto_session": browser["token"]},
+        ) as client,
+        httpx.AsyncClient(transport=transport, base_url="http://test") as api,
+    ):
+
+        async def keyed(method, path, body=None):
+            response = await api.request(
+                method,
+                prefix + path,
+                json=body,
+                headers={
+                    "Authorization": f"Bearer {key['key']}",
+                    "Idempotency-Key": str(uuid4()),
+                },
+            )
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        enabled = await client.put(
+            prefix + "/agent/settings",
+            json={
+                "enabled": True,
+                "mode": "read_only",
+                "instructions": "",
+                "expected_revision": 0,
+            },
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        assert enabled.status_code == 200, enabled.text
+
+        # A Plan with 600.00 guilt-free spending, reviewed in October only.
+        plan = await keyed(
+            "POST",
+            "/plans",
+            {
+                "name": "Synthetic chart Plan",
+                "incomes": [{"name": "Synthetic pay", "amount": "4000.00"}],
+                "spending": "600.00",
+            },
+        )
+        version = (
+            await keyed(
+                "POST", f"/plans/{plan['plan_id']}/versions", {"expected_revision": 1}
+            )
+        )["version"]
+        await keyed(
+            "POST", "/reviews", {"month": "2026-10-01", "version_id": version["uuid"]}
+        )
+        # September 120.00; October 40.00 + 25.50 = 65.50. No other month has any.
+        for day, amount in (
+            ("2026-09-14", "120.00"),
+            ("2026-10-12", "40.00"),
+            ("2026-10-20", "25.50"),
+        ):
+            await keyed(
+                "POST",
+                "/activity",
+                {
+                    "date": day,
+                    "category": "spending",
+                    "amount": amount,
+                    "note": "Synthetic",
+                },
+            )
+
+        async def chart(text):
+            response = await client.post(
+                prefix + "/agent/conversation/messages",
+                data={"content": text, "month": "2026-10-01"},
+                headers=headers,
+            )
+            events = frames(response.text)
+            assert events[-1][0] == "done", response.text
+            assert ("tool", {"name": "show_chart", "status": "done"}) in events
+            charts = [d for name, d in events if name == "chart"]
+            assert len(charts) == 1, events
+            return charts[0]
+
+        spending = await chart("Chart my spending")
+        assert (spending["kind"], spending["points"]) == ("bars", MONTHS)
+        by_key = {s["key"]: s["values"] for s in spending["series"]}
+        assert list(by_key) == [
+            "fixed_cost",
+            "spending",
+            "saving",
+            "investing",
+            "giving",
+        ]
+        # Months without entries are unknown (null), never zero.
+        assert by_key["spending"] == [None, None, None, None, "120.00", "65.50"]
+        assert by_key["fixed_cost"] == [None] * 6
+
+        plan_chart = await chart("Chart my plan against what I spent")
+        values = {s["key"]: s["values"] for s in plan_chart["series"]}
+        # Only October has a Review, so the other months are unknown.
+        assert values == {
+            "planned": [None] * 5 + ["600.00"],
+            "recorded": [None] * 5 + ["65.50"],
+        }
+
+        # Both charts are stored with their replies, exactly as streamed.
+        stored = (await client.get(prefix + "/agent/conversation")).json()
+        assert [s["charts"] for s in stored] == [[], [spending], [], [plan_chart]]
+    await engine.dispose()

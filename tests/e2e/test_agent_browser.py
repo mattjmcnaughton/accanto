@@ -561,6 +561,35 @@ def test_agent_journey(tmp_path):
         # spending, which the target is derived from, is read over the API.
         assert keyed("/fire-assumptions")["annual_spending"] == "48000.00"
 
+        # Reply chart: spending by category from what the inbox recorded. The
+        # server builds it; the page draws bars, toggles a series, expands it,
+        # and keeps it on the stored reply after the conversation reopens.
+        button("New conversation", ".agent")
+        ask("Chart my spending")
+        until("!!document.querySelector('.agent-msg.reply .agent-chart .chart-bar')")
+        assert "Spending by category" in text(".agent-msg.reply .agent-chart header")
+        button("Guilt-free", ".agent-chart")
+        until(
+            "document.querySelector('.agent-chart-chip[aria-pressed=false]')"
+            "?.textContent === 'Guilt-free'"
+        )
+        # With Guilt-free, the only recorded category, hidden, nothing is known
+        # to draw, and the card says so instead of plotting zeros.
+        until(
+            "/nothing to draw/.test(document.querySelector('.agent-chart').textContent)"
+        )
+        button("Guilt-free", ".agent-chart")
+        until("!!document.querySelector('.agent-chart .chart-bar')")
+        button("Expand chart", ".agent-chart")
+        until("!!document.querySelector('dialog[open].agent-chart-big .chart-plot')")
+        browser("press", "Escape")
+        until("!document.querySelector('dialog[open]')")
+        # Escape closed only the chart, not Vicino behind it.
+        assert value("!!document.querySelector('.agent .agent-chart')") == "true"
+        browser("reload")
+        button("Vicino")
+        until("!!document.querySelector('.agent-msg.reply .agent-chart .chart-plot')")
+
         def choose_mode(mode, label):
             go("Settings")
             until(f"!!document.querySelector('input[value={mode}]')")

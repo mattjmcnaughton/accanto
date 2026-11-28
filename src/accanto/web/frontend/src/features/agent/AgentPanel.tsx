@@ -25,6 +25,7 @@ import { TagPicker } from "../tags/Tags";
 import { type Entity, composing, useLoad } from "../workspace/shared";
 import { Disclosure } from "./AgentSettings";
 import { Markdown } from "./Markdown";
+import { ReplyChart } from "./ReplyChart";
 import { useSpeech } from "./speech";
 import "./agent.css";
 
@@ -55,7 +56,8 @@ type Tab = "chat" | "pending" | "history";
 type Part =
   | { kind: "text"; text: string }
   | { kind: "tool"; line: ToolLine }
-  | { kind: "change"; change: PendingChange };
+  | { kind: "change"; change: PendingChange }
+  | { kind: "chart"; spec: unknown };
 /** A turn that has not been stored: streaming, or stopped or failed partway. */
 interface Turn {
   content: string;
@@ -100,6 +102,11 @@ const ENTITY_SETTINGS = "save_entity_settings";
 const COMPUTES: Record<string, Record<ToolLine["status"], string>> = {
   calculate: { started: "Calculating…", done: "Calculated", failed: "Could not calculate" },
   project: { started: "Projecting…", done: "Projected", failed: "Could not project" },
+  show_chart: {
+    started: "Drawing a chart…",
+    done: "Drew a chart",
+    failed: "Could not draw a chart",
+  },
 };
 export function toolText({ name, status }: ToolLine): string {
   if (COMPUTES[name]) return COMPUTES[name][status];
@@ -464,6 +471,7 @@ export function AgentPanel(p: AgentPanelProps) {
       },
       onPendingChange: (change: PendingChange) =>
         update([...turn.parts, { kind: "change", change }]),
+      onChart: (spec: unknown) => update([...turn.parts, { kind: "chart", spec }]),
     };
     const input: SendInput = resume?.resume ?? {
       conversation: currentRef.current ?? null,
@@ -644,10 +652,11 @@ export function AgentPanel(p: AgentPanelProps) {
       ));
 
   /** A turn's parts in order; drafts are full cards, usable once the turn has ended. */
-  const parts = (list: Part[], streaming: boolean) =>
-    list.map((part, i) => {
+  const parts = (list: Part[], streaming: boolean) => [
+    ...list.map((part, i) => {
       // biome-ignore lint/suspicious/noArrayIndexKey: A turn's parts only append.
       if (part.kind === "text") return <Markdown key={`t${i}`} text={part.text} />;
+      if (part.kind === "chart") return null;
       if (part.kind === "tool")
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: A turn's parts only append.
@@ -670,7 +679,13 @@ export function AgentPanel(p: AgentPanelProps) {
           dismiss={() => {}}
         />
       );
-    });
+    }),
+    // Charts follow the reply's text, where the stored reply shows them too.
+    ...list.flatMap((part, i) =>
+      // biome-ignore lint/suspicious/noArrayIndexKey: A turn's parts only append.
+      part.kind === "chart" ? [<ReplyChart key={`c${i}`} spec={part.spec} />] : [],
+    ),
+  ];
 
   /** History's rows, newest first; the sidebar's show only the day. */
   const rows = (side: boolean) =>
@@ -1064,6 +1079,10 @@ export function AgentPanel(p: AgentPanelProps) {
                     data-turn={m.role === "owner" ? String(i) : undefined}
                   >
                     {m.role === "owner" ? <p>{m.content}</p> : <Markdown text={m.content} />}
+                    {m.charts?.map((spec, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: A stored reply's charts never change.
+                      <ReplyChart key={i} spec={spec} />
+                    ))}
                     {m.image_count > 0 && (
                       <small className="note">{m.image_count} image(s) sent, not kept</small>
                     )}

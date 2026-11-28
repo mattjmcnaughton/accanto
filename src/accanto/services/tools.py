@@ -14,7 +14,7 @@ assumptions) are ordinary gated writes (TDD 03, Settings).
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -41,7 +41,7 @@ from accanto.services.monthly import (
     read_review,
     write,
 )
-from accanto.services.projections import fire_assumptions
+from accanto.services.projections import fire_assumptions, read_projection
 from accanto.services.routines import (
     occurrence_target,
     read_occurrence,
@@ -433,6 +433,217 @@ async def get_position(ctx, entity_id, args: t.PositionQuery, key):
     savings = sum((Decimal(a["balance"]) for a in accounts), Decimal("0.00"))
     net = position.net_position(savings, investments, loans)
     return t.project_position(today, accounts, investments, loans, net)
+
+
+CHART_NAMES: dict[str, tuple[str, t.ChartColor]] = {
+    "income": ("Income", "income"),
+    "fixed_cost": ("Fixed costs", "fixed"),
+    "spending": ("Guilt-free", "free"),
+    "saving": ("Saving", "save"),
+    "investing": ("Investing", "invest"),
+    "giving": ("Giving", "give"),
+}
+OUTFLOWS = ["fixed_cost", "spending", "saving", "investing", "giving"]
+
+
+def _label(month: date) -> str:
+    return month.strftime("%b %Y")
+
+
+def _cents(value) -> str | None:
+    return None if value is None else str(Decimal(value).quantize(Decimal("0.01")))
+
+
+def _last_day(month: date) -> date:
+    return date(month.year + month.month // 12, month.month % 12 + 1, 1) - timedelta(
+        days=1
+    )
+
+
+def _ceil_years(months: int) -> int:
+    return -(-months // 12)
+
+
+async def _spending_chart(ctx, entity_id, args: t.ChartInput, start: date, end: date):
+    summary = await summarize_activity(
+        ctx,
+        entity_id,
+        t.ActivitySummaryQuery(start=start, end=_last_day(end)),
+        None,
+    )
+    chosen = args.categories or OUTFLOWS
+    series = [
+        t.ChartSeries(
+            key=category,
+            name=CHART_NAMES[category][0],
+            color=CHART_NAMES[category][1],
+            # A month with no entries in a category is unknown, never zero.
+            values=[_cents(m.totals.get(category)) for m in summary.by_month],
+        )
+        for category in CHART_NAMES
+        if category in chosen
+    ]
+    return t.Chart(
+        kind="bars",
+        title=args.title,
+        unit="Recorded per month",
+        source=f"summarize_activity, {start} to {_last_day(end)}",
+        points=[_label(m.month) for m in summary.by_month],
+        series=series,
+    )
+
+
+async def _plan_chart(
+    ctx, entity_id, title: str, start: date, end: date, category: str
+):
+    months = activity_summary.months_between(start, end)
+    planned, recorded = [], []
+    for month in months:
+        try:
+            review = await get_monthly_review(
+                ctx, entity_id, t.MonthInput(month=month), None
+            )
+        except RejectionError as error:
+            if error.code != "review_not_found":
+                raise
+            # No Review: the month's plan and record are unknown here.
+            planned.append(None)
+            recorded.append(None)
+            continue
+        line = next((c for c in review.categories if c.category == category), None)
+        planned.append(_cents(line.planned) if line else None)
+        recorded.append(_cents(line.recorded) if line else None)
+    name, color = CHART_NAMES[category]
+    return t.Chart(
+        kind="line",
+        title=title,
+        unit=f"{name} per month",
+        source=f"get_monthly_review, {_label(start)} to {_label(end)}",
+        points=[_label(m) for m in months],
+        series=[
+            t.ChartSeries(
+                key="planned",
+                name="Planned",
+                color="ink",
+                line="dashed",
+                values=planned,
+            ),
+            t.ChartSeries(
+                key="recorded", name="Recorded", color=color, values=recorded
+            ),
+        ],
+    )
+
+
+async def _projection_chart(ctx, entity_id, args: t.ChartInput):
+    async with ctx.sessions() as session:
+        result = await read_projection(
+            session, ctx.actor, entity_id, args.years, args.dollars
+        )
+    rows = result["timeline"]
+    reached = (result["fire"] or {}).get("months_to_target")
+    unit = "Today's dollars" if args.dollars == "today" else "Future dollars"
+
+    def values(name):
+        return [_cents(r[name]) for r in rows]
+
+    return t.Chart(
+        kind="line",
+        title=args.title,
+        unit=unit,
+        source=f"Projections, {args.years} years in {unit.lower()}",
+        points=["Today" if r["years"] == 0 else r["date"][:4] for r in rows],
+        series=[
+            t.ChartSeries(
+                key="investments",
+                name="Investments",
+                color="invest",
+                values=values("investments"),
+            ),
+            t.ChartSeries(
+                key="net_worth",
+                name="Net worth",
+                color="ink",
+                line="dashed",
+                values=values("net_worth"),
+            ),
+            t.ChartSeries(
+                key="fire_target",
+                name="FIRE target",
+                color="income",
+                line="dotted",
+                values=values("fire_target"),
+            ),
+        ],
+        marker=None
+        if reached is None or _ceil_years(reached) > args.years
+        else _ceil_years(reached),
+    )
+
+
+def _growth_chart(title: str, growth: t.GrowthProjection):
+    try:
+        figures, _, rows = _run_projection(growth)
+    except ValueError as error:
+        raise RejectionError("invalid_arguments", str(error), 422) from None
+    if not rows:
+        raise RejectionError(
+            "invalid_arguments", "The projection has no years to chart.", 422
+        )
+    target = growth.target
+    reached = figures["months_to_target"]
+    series = [
+        t.ChartSeries(
+            key="balance",
+            name="Balance",
+            color="invest",
+            values=[_cents(r.balance) for r in rows],
+        ),
+        t.ChartSeries(
+            key="contributed",
+            name="Contributed",
+            color="ink",
+            line="dashed",
+            values=[_cents(r.contributed) for r in rows],
+        ),
+    ]
+    if target:
+        series.append(
+            t.ChartSeries(
+                key="target",
+                name="Target",
+                color="income",
+                line="dotted",
+                values=[_cents(target)] * len(rows),
+            )
+        )
+    return t.Chart(
+        kind="line",
+        title=title,
+        unit="Projected balance",
+        source=f"project (growth) at {growth.annual_return_percent}% a year",
+        points=[f"Year {r.year}" for r in rows],
+        series=series,
+        marker=None
+        if reached is None or _ceil_years(reached) > len(rows)
+        else _ceil_years(reached) - 1,
+    )
+
+
+async def show_chart(ctx, entity_id, args: t.ChartInput, key):
+    # ChartInput.needs guarantees each source's arguments.
+    if args.source == "growth":
+        assert args.growth is not None
+        return _growth_chart(args.title, args.growth)
+    if args.source == "projection":
+        return await _projection_chart(ctx, entity_id, args)
+    assert args.start is not None and args.end is not None
+    if args.source == "plan_vs_recorded":
+        assert args.category is not None
+        return await _plan_chart(
+            ctx, entity_id, args.title, args.start, args.end, args.category
+        )
+    return await _spending_chart(ctx, entity_id, args, args.start, args.end)
 
 
 async def list_routines(ctx, entity_id, args: t.RoutinesQuery, key):
@@ -1378,6 +1589,17 @@ CATALOG: tuple[CatalogTool, ...] = (
         t.PositionQuery,
         t.Position,
         get_position,
+    ),
+    _read(
+        "show_chart",
+        "Show the owner an interactive chart below your reply, built from their "
+        "records or a projection. You choose only the source, its range and a "
+        "short caption, never the figures; unknown months stay gaps. Use it when "
+        "a trend or comparison over time is clearer as a picture, and still "
+        "state the key figures in words.",
+        t.ChartInput,
+        t.Chart,
+        show_chart,
     ),
     _read(
         "list_routines",

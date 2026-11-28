@@ -12,6 +12,10 @@ Behaviors, keyed on the owner's message (case-insensitive):
 - "receipt" or an attached image: save one save_activity entry dated by the
                 YYYY-MM-DD in the message (drafted or recorded per the Agent
                 mode), or ask for the date if there is none.
+- "chart"       show_chart: the Entity's Projection with "projection", one
+                category's plan vs recorded with "plan", otherwise spending by
+                category, over the six months ending at the month named or in
+                view; then describe it.
 - "mortgage"    project a 100,000.00 loan at 6% over 360 months with 100.00
                 extra a month, then calculate the total of payment and extra,
                 and quote both results (TDD 09).
@@ -468,6 +472,37 @@ def _next_step(messages: Sequence[ModelMessage], info: AgentInfo):
             (line for line in loaded["instructions"].splitlines() if line.strip()), ""
         )
         return f"Following your skill {loaded['name']}. First step: {first.strip()}"
+
+    if "chart" in lowered:
+        if "show_chart" not in called:
+            end = _month(text, info)
+            index = end.year * 12 + end.month - 6
+            start = date(index // 12, index % 12 + 1, 1)
+            if "projection" in lowered:
+                args = {"source": "projection", "title": "Net worth and FIRE"}
+            elif "plan" in lowered:
+                args = {
+                    "source": "plan_vs_recorded",
+                    "title": "Guilt-free spending, plan vs recorded",
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "category": "spending",
+                }
+            else:
+                args = {
+                    "source": "spending_by_month",
+                    "title": "Spending by category",
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                }
+            return _call(("show_chart", args))
+        chart = next(_content(p) for p in returns if p.tool_name == "show_chart")
+        if chart.get("error"):
+            return f"I could not draw that chart: {chart.get('message')}"
+        return (
+            f"Here is {chart['title'].lower()}, from {chart['source']}. Hover or "
+            "tap a point to read it; tap a key to hide a series."
+        )
 
     if "categor" in lowered:
         if "list_inbox" not in called:

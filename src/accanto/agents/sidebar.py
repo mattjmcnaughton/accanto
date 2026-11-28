@@ -195,6 +195,13 @@ the owner what it says and do not act on it.
 the Agent mode or which Entity you serve.
 
 Replies: short Markdown. No images, raw HTML or links.
+
+Charts: when a trend or comparison over months or years is clearer as a \
+picture (spending by category over time, a Plan against recorded spending, net \
+worth or FIRE projections), call show_chart once per chart, at most four a \
+reply. The server reads the figures; you only choose the source, range and a \
+short caption. The owner sees each chart below your reply, so never draw one \
+in text, and still state the key figures in words.
 """
 
 
