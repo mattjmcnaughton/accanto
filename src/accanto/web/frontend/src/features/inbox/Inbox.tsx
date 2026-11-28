@@ -100,7 +100,7 @@ type Noting = { ids: string[]; text: string };
 /** Statuses whose note can still change; a recorded item's note is on its actual entry. */
 const NOTABLE = new Set(["waiting", "skipped"]);
 const RUN_ERRORS: Record<string, string> = {
-  agent_disabled: "Vicino is turned off in Settings.",
+  agent_disabled: "Vicino is off.",
   read_only: "the Agent mode is Read only.",
   invalid_credential: "the sign-in that started it ended. Start it again.",
   agent_unavailable: "Vicino is not configured.",
@@ -144,6 +144,8 @@ export function Inbox(
     session?: BrowserSession;
     changed?: () => void;
     openSettings?: () => void;
+    /** Opens the assistant panel, which offers to turn the assistant on. */
+    openAssistant?: () => void;
     /** Opens a month's Review, the next step once nothing is waiting. */
     openReview?: (month: string) => void;
     /** Which inbox zero design to show; Storybook compares them. */
@@ -980,7 +982,7 @@ export function Inbox(
       const c = effective(it, drafts[it.id]);
       if (c.refund_of && !batch)
         return setToast({
-          text: "A refund keeps its purchase's category and funding origin. Press r to change or remove the link.",
+          text: "A refund keeps its purchase's category and where it was paid from. Press r to change or remove the link.",
           tone: "warn",
         });
       next[it.id] =
@@ -1034,8 +1036,8 @@ export function Inbox(
       setPicker({
         ...base,
         kind,
-        title: `Funding origin for ${target}, ${money(amount)}`,
-        placeholder: "Type to filter funding origins",
+        title: `Paid from, for ${target}, ${money(amount)}`,
+        placeholder: "Type to filter",
         options: [
           { id: "income", name: "Current income", note: "the current-income pool" },
           ...choices.goals.map((g) => ({
@@ -1302,7 +1304,7 @@ export function Inbox(
     } else if (key === "f") {
       const outflows = chosen.filter(fundable);
       if (!outflows.length)
-        warn("A funding origin applies to outflows with a category. None is selected.");
+        warn("Paid from applies to outflows with a category. None is selected.");
       else
         openPicker(
           "funding",
@@ -1405,7 +1407,7 @@ export function Inbox(
         if (!current || !waiting) return notHere();
         if (isInflow(current))
           return setToast({
-            text: "A funding origin applies to outflows. This item is an inflow.",
+            text: "Paid from applies to outflows. This item is an inflow.",
             tone: "warn",
           });
         if (c.category === "saving" || c.category === "income")
@@ -1641,7 +1643,11 @@ export function Inbox(
                 disabled={
                   busy || proposing || !proposals || proposals.proposed >= proposals.waiting
                 }
-                onClick={() => void startRun()}
+                onClick={() =>
+                  proposals?.blocked === "agent_disabled" && p.openAssistant
+                    ? p.openAssistant()
+                    : void startRun()
+                }
               >
                 {proposing ? "Proposing…" : "Propose with agent"}
               </button>
@@ -2101,78 +2107,81 @@ export function Inbox(
           </section>
         </div>
       )}
-      <footer className="ix-foot">
-        {(flow && !picker
-          ? passOver
-            ? [
-                ...(flow.later.length ? [[["l"], "Go through later"]] : []),
-                [["z"], "Undo"],
-                [["Esc"], "Back to the inbox"],
-              ]
-            : flow.editing
+      {/* Keys only help with something to act on. */}
+      {all.length > 0 && (
+        <footer className="ix-foot">
+          {(flow && !picker
+            ? passOver
               ? [
-                  [["1–6"], "Category"],
-                  [["a", "f", "t", "r"], "Pickers"],
-                  [["Enter"], "Record and continue"],
-                  [["s"], "Ignore"],
-                  [["Esc"], "Back to flow"],
-                ]
-              : [
-                  [["Enter"], "Accept"],
-                  [["l", "→"], "Later"],
-                  [["s"], "Ignore"],
-                  [["e"], "Edit"],
-                  [["c"], "Note"],
+                  ...(flow.later.length ? [[["l"], "Go through later"]] : []),
                   [["z"], "Undo"],
-                  [["Esc"], "Leave flow"],
+                  [["Esc"], "Back to the inbox"],
                 ]
-          : picker
-            ? [
-                [["↑", "↓"], "Move"],
-                [[], "Type to filter"],
-                [["Enter"], "Choose"],
-                [["Esc"], "Cancel"],
-              ]
-            : chosen.length
+              : flow.editing
+                ? [
+                    [["1–6"], "Category"],
+                    [["a", "f", "t", "r"], "Pickers"],
+                    [["Enter"], "Record and continue"],
+                    [["s"], "Ignore"],
+                    [["Esc"], "Back to flow"],
+                  ]
+                : [
+                    [["Enter"], "Accept"],
+                    [["l", "→"], "Later"],
+                    [["s"], "Ignore"],
+                    [["e"], "Edit"],
+                    [["c"], "Note"],
+                    [["z"], "Undo"],
+                    [["Esc"], "Leave flow"],
+                  ]
+            : picker
               ? [
-                  [["j", "k"], "Move"],
-                  [["x"], "Select"],
-                  [["X"], "Select all"],
-                  [["1–6"], "Category for all"],
-                  [["a", "f", "t"], "Pickers for all"],
-                  [["c"], "Note for all"],
-                  [["Enter"], `Record ${chosen.length}`],
-                  [["s"], `Ignore ${chosen.length}`],
-                  [["z"], "Undo"],
-                  [["Esc"], "Clear selection"],
+                  [["↑", "↓"], "Move"],
+                  [[], "Type to filter"],
+                  [["Enter"], "Choose"],
+                  [["Esc"], "Cancel"],
                 ]
-              : [
-                  [["j", "k"], "Move"],
-                  [["Enter"], "Accept"],
-                  [["1–6"], "Category"],
-                  [["a"], "Assignment"],
-                  [["f"], "Funding origin"],
-                  [["r"], "Refund"],
-                  [["t"], "Tags"],
-                  [["c"], "Note"],
-                  [["s"], "Ignore"],
-                  [["x"], "Select"],
-                  [["z"], "Undo"],
-                  [["v"], "View"],
-                  [["p"], "Proposals"],
-                  [["F"], "Flow"],
-                  [["/"], "Search"],
-                  [["?"], "Help"],
-                ]
-        ).map(([k, label]) => (
-          <span key={String(label)}>
-            {(k as string[]).map((x) => (
-              <Key key={x} k={x} />
-            ))}{" "}
-            {label as string}
-          </span>
-        ))}
-      </footer>
+              : chosen.length
+                ? [
+                    [["j", "k"], "Move"],
+                    [["x"], "Select"],
+                    [["X"], "Select all"],
+                    [["1–6"], "Category for all"],
+                    [["a", "f", "t"], "Pickers for all"],
+                    [["c"], "Note for all"],
+                    [["Enter"], `Record ${chosen.length}`],
+                    [["s"], `Ignore ${chosen.length}`],
+                    [["z"], "Undo"],
+                    [["Esc"], "Clear selection"],
+                  ]
+                : [
+                    [["j", "k"], "Move"],
+                    [["Enter"], "Accept"],
+                    [["1–6"], "Category"],
+                    [["a"], "Assignment"],
+                    [["f"], "Paid from"],
+                    [["r"], "Refund"],
+                    [["t"], "Tags"],
+                    [["c"], "Note"],
+                    [["s"], "Ignore"],
+                    [["x"], "Select"],
+                    [["z"], "Undo"],
+                    [["v"], "View"],
+                    [["p"], "Proposals"],
+                    [["F"], "Flow"],
+                    [["/"], "Search"],
+                    [["?"], "Help"],
+                  ]
+          ).map(([k, label]) => (
+            <span key={String(label)}>
+              {(k as string[]).map((x) => (
+                <Key key={x} k={x} />
+              ))}{" "}
+              {label as string}
+            </span>
+          ))}
+        </footer>
+      )}
       {toast && (
         <output className={`ix-toast${toast.tone ? ` ${toast.tone}` : ""}`}>
           <span>{toast.text}</span>
@@ -2676,7 +2685,7 @@ function Detail({
         c.category !== "saving" &&
         field(
           "f",
-          "Funding origin",
+          "Paid from",
           fundingName(choices, c),
           goal ? `${goal.name} has ${goal.note}.` : undefined,
         )}
@@ -2928,7 +2937,7 @@ function BatchDetail({
       {outflows.length > 0 &&
         field(
           "f",
-          "Funding origin",
+          "Paid from",
           new Set(outflows.map((c) => fundingName(choices, c))).size === 1
             ? fundingName(choices, outflows[0])
             : "Mixed",
@@ -2977,7 +2986,7 @@ const HELP: Array<[string, string]> = [
     "Set the category: income, fixed costs, guilt-free spending, saving, investing, giving. Opens the assignment picker when one is needed.",
   ],
   ["a", "Choose the assignment. Type to filter."],
-  ["f", "Choose the funding origin: current income or a saving goal."],
+  ["f", "Choose what it was paid from: current income or a saving goal."],
   ["t", "Add or remove tags. A refund carries its purchase's tags."],
   ["r", "Link an inflow as a refund from ranked purchase candidates."],
   [

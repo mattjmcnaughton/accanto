@@ -41,6 +41,8 @@ export function PlanBreakdown({
   const scale = Math.max(100, ...shares.map((row) => row.share ?? 0));
   // Open beside the worksheet on desktop; collapsed below it on narrow screens.
   const [open, setOpen] = useState(() => !!window.matchMedia?.("(min-width: 961px)").matches);
+  // With nothing funded, shares and ratios are all unavailable: show only the amounts.
+  const unfunded = funding === 0;
   return (
     <details
       className="plan-breakdown card"
@@ -49,20 +51,26 @@ export function PlanBreakdown({
     >
       <summary>
         <strong>Plan breakdown</strong>
-        <span className="muted">{label(percentage(allocated, funding))} allocated</span>
+        {!unfunded && (
+          <span className="muted">{label(percentage(allocated, funding))} allocated</span>
+        )}
         <span className="chip">{state}</span>
       </summary>
       <div className="breakdown-content">
-        <p className="note">Share of monthly funding, {money(funding)}</p>
+        {!unfunded && <p className="note">Share of monthly funding, {money(funding)}</p>}
         <table className="plan-table" aria-label="Plan allocation breakdown">
           <thead>
             <tr>
               <th>Allocation</th>
               <th className="num">Monthly</th>
-              <th className="num">Share</th>
-              <th className="breakdown-bar-cell">
-                <span className="sr-only">Relative share</span>
-              </th>
+              {!unfunded && (
+                <>
+                  <th className="num">Share</th>
+                  <th className="breakdown-bar-cell">
+                    <span className="sr-only">Relative share</span>
+                  </th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -72,21 +80,23 @@ export function PlanBreakdown({
                   <span className="dot" /> {row.name}
                 </th>
                 <td className="num">{money(row.amount)}</td>
-                <td className="num">{label(row.share)}</td>
-                <td className="breakdown-bar-cell">
-                  <span
-                    className="breakdown-bar"
-                    style={{ width: `${(Math.max(0, row.share ?? 0) / scale) * 100}%` }}
-                  />
-                </td>
+                {!unfunded && (
+                  <>
+                    <td className="num">{label(row.share)}</td>
+                    <td className="breakdown-bar-cell">
+                      <span
+                        className="breakdown-bar"
+                        style={{ width: `${(Math.max(0, row.share ?? 0) / scale) * 100}%` }}
+                      />
+                    </td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
-        {funding === 0 && (
-          <p className="note">Percentages are unavailable with zero monthly funding.</p>
-        )}
-        {!!metrics?.length && (
+        {unfunded && <p className="note">Add income to see each share.</p>}
+        {!unfunded && !!metrics?.length && (
           <details className="breakdown-ratios">
             <summary>Other planned ratios</summary>
             <table className="plan-table" aria-label="Stored planned ratios">

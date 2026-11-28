@@ -11,6 +11,7 @@
   box-shadow: 0 0 0 1px var(--line);
   overflow: hidden;
   font-variant-numeric: tabular-nums;
+  container-type: inline-size;
 }
 .ix .note {
   font-size: 13px;
@@ -445,6 +446,12 @@
   font-size: 12.5px;
   color: var(--ink2);
 }
+/* Touch screens have no keys to press. */
+@media (hover: none) and (pointer: coarse) {
+  .ix-foot {
+    display: none;
+  }
+}
 .ix-foot > span {
   display: inline-flex;
   gap: 4px;
@@ -661,6 +668,27 @@
   }
   .ix-toast {
     bottom: 70px;
+  }
+}
+/* Beside the open assistant a wide window still leaves a narrow inbox: stack the list above the
+   item, as on a phone, and scroll them together. */
+@container (max-width: 760px) {
+  .ix-cols {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+  }
+  .ix-list {
+    flex: none;
+    max-height: 240px;
+  }
+  .ix-detail {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    overflow: visible;
+  }
+  .ix-detail:empty {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -236,6 +236,19 @@ it("requires explicit choice without a preceding Review and blocks creation afte
     true,
   );
   unmount();
+  // With one saved version there is nothing to choose: it is preselected.
+  const one = plans.map((plan) => ({
+    ...plan,
+    revisions: plan.revisions.filter((r) => r.uuid !== "v2"),
+  }));
+  fetch.mockImplementation(async (path) =>
+    String(path).endsWith("/plans") ? json(one) : absent(),
+  );
+  const single = render(<MonthlyReview {...props()} />);
+  const only = (await screen.findByLabelText("Compare with")) as HTMLSelectElement;
+  await waitFor(() => expect(only.value).not.toBe(""));
+  expect(screen.getByText("Your only saved version.")).toBeDefined();
+  single.unmount();
   fetch.mockImplementation(async (path) =>
     String(path).endsWith("/plans") ? json(plans) : json({}, 503),
   );

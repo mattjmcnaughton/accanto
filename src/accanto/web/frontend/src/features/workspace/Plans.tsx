@@ -8,6 +8,7 @@ import { type Dollars, projections, saveDollars, savedDollars } from "../../lib/
 import { confirmInAppNavigation } from "../../lib/recoverableWrite";
 import { routines } from "../../lib/routines";
 import { savings } from "../../lib/savings";
+import { hideSetup, setup, setupHidden } from "../../lib/setup";
 import { type SpendingAlert, spendingAlerts } from "../../lib/spendingAlerts";
 import { spendingSubcategories } from "../../lib/spendingSubcategories";
 import { parseTimestamp } from "../../lib/timestamp";
@@ -64,6 +65,8 @@ export function Plans(
     go?: (to: Screen) => void;
     /** Opens a routine's occurrence from Home. */
     openRoutine?: (routine: string, on: string) => void;
+    /** Opens the assistant panel, for Home's setup checklist. */
+    openAssistant?: () => void;
     retainedDirty?: (value: boolean) => void;
   },
 ) {
@@ -104,6 +107,11 @@ export function Plans(
   const alertList = useLoad(() => spendingAlerts.list(p.entity.id), deps, {
     enabled: home || worksheet,
     share: "spending-alerts",
+  });
+  const [setupHiddenHere, setSetupHidden] = useState(() => setupHidden(p.entity.id));
+  const setupState = useLoad(() => setup.read(p.entity.id), deps, {
+    enabled: home && !setupHiddenHere,
+    share: "setup",
   });
   const [dollars, setDollars] = useState<Dollars>(savedDollars);
   const worth = useLoad(() => projections.netWorth(p.entity.id, dollars), [...deps, dollars], {
@@ -418,6 +426,12 @@ export function Plans(
           openRoutine={p.openRoutine}
           alerts={alertList}
           dismissAlert={(alert) => p.save(spendingAlerts.dismiss(p.entity.id, alert), () => {})}
+          setup={setupHiddenHere ? undefined : setupState}
+          openAssistant={p.openAssistant}
+          hideSetup={() => {
+            hideSetup(p.entity.id);
+            setSetupHidden(true);
+          }}
           retry={() => setReload((n) => n + 1)}
         />
       )}

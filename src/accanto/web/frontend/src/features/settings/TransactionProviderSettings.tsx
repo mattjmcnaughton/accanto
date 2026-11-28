@@ -158,7 +158,7 @@ export function TransactionProviderSettings(
                           browserCall(p.credentials, path, "DELETE", {
                             expected_revision: current.revision,
                           }),
-                        "Token removed. Connected plans stop syncing until you save a new one.",
+                        "Token removed. Connected budgets stop syncing until you save a new one.",
                       )
                     }
                   >

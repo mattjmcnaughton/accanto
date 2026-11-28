@@ -250,6 +250,12 @@ export function PlanWorksheet({
   const valid = validName && lines.every((l) => cents(l.amount) !== null && l.name.trim());
   const stored = snapshot ?? (!dirty && !edit ? revision : null);
   const amounts = stored ? storedGroups(stored) : lineGroups(preview);
+  // Hidden until there is income to take 10% of.
+  const tithe = stored
+    ? storedCents(stored.tithe_target)
+    : amounts.income === null
+      ? null
+      : even(amounts.income, 10);
   const groupTotal = (group: Group) => amounts[group];
   const band = allocationBand(amounts, stats.unassigned);
   // Estimates are informational: they need not add up to guilt-free spending.
@@ -535,7 +541,13 @@ export function PlanWorksheet({
       return;
     }
     if (!valid) {
-      setNotice("Correct the highlighted inputs before saving.");
+      // Point at the line to fix: a nameless line shows nothing to highlight in the grid.
+      const bad = lines.find((l) => !l.name.trim() || cents(l.amount) === null);
+      if (!validName || !bad) setNotice("Name the Plan before saving.");
+      else {
+        setNotice(bad.name.trim() ? "Fix this amount before saving." : "Name or remove this line.");
+        openDetails(bad.id);
+      }
       return;
     }
     onSave(draftName.trim(), lines, draftEstimates);
@@ -1162,7 +1174,7 @@ export function PlanWorksheet({
                                 <button
                                   type="button"
                                   tabIndex={-1}
-                                  aria-label={`Details for ${row.line?.name}`}
+                                  aria-label={`Details for ${row.line?.name.trim() || "new line"}`}
                                   title="Details"
                                   className="icon-btn"
                                   onClick={() => {
@@ -1195,19 +1207,12 @@ export function PlanWorksheet({
               </tbody>
             </table>
             <div className="plan-foot">
-              <span>
-                Tithe target{" "}
-                <b>
-                  {money(
-                    stored
-                      ? storedCents(stored.tithe_target)
-                      : amounts.income === null
-                        ? null
-                        : even(amounts.income, 10),
-                  )}
-                </b>{" "}
-                <span className="muted">10% of net income</span>
-              </span>
+              {tithe !== 0 && (
+                <span>
+                  Tithe target <b>{money(tithe)}</b>{" "}
+                  <span className="muted">10% of net income</span>
+                </span>
+              )}
               <button type="button" className="btn sm quiet" onClick={() => setModal("help")}>
                 Keyboard shortcuts <span className="kbd">?</span>
               </button>

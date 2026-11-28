@@ -62,6 +62,7 @@ it.each([
       "reviews/2026-11-01",
       "routines",
       "savings-accounts",
+      "setup",
       "spending-alerts",
     ],
   ],
@@ -737,8 +738,10 @@ it("shows funding-based half-even percentages and never invents zero-funding rat
   expect(within(table).getByRole("row", { name: /Saving/ }).textContent).toContain("0.12%");
   expect(within(table).getByRole("row", { name: /Giving/ }).textContent).toContain("0.38%");
   rerender(<PlanBreakdown {...input} funding={0} />);
+  // Nothing funded: no shares to show, only the amounts.
   expect(within(table).queryByText("0.00%")).toBeNull();
-  expect(within(table).getAllByText("Unavailable")).toHaveLength(2);
+  expect(within(table).queryByRole("columnheader", { name: "Share" })).toBeNull();
+  expect(screen.getByText("Add income to see each share.")).toBeDefined();
   rerender(<PlanBreakdown {...input} funding={null} rows={[{ name: "Saving", amount: null }]} />);
   expect(within(table).getByText("Unknown")).toBeDefined();
   expect(within(table).getByText("Unavailable")).toBeDefined();

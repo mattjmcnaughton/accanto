@@ -23,6 +23,7 @@ import { Combobox, Icon } from "../../ui";
 import { type CreateRequest, createSpec, createdId } from "../create/create";
 import { TagPicker } from "../tags/Tags";
 import { type Entity, composing, useLoad } from "../workspace/shared";
+import { Disclosure } from "./AgentSettings";
 import { Markdown } from "./Markdown";
 import { useSpeech } from "./speech";
 import "./agent.css";
@@ -68,7 +69,7 @@ interface Turn {
 
 /** Starts the AGENT.md interview; the agent's instructions say how it runs. */
 export const INTERVIEW_PROMPT =
-  "Interview me to write my AGENT.md: ask one question at a time, then propose the text.";
+  "Interview me to write my standing instructions for you: ask one question at a time, then propose the text.";
 const TOOL_LABEL = (name: string) => name.split("_").join(" ");
 /** What each read tool looks at, in plain words; other tools fall back to their name. */
 const LOOKS_AT: Record<string, string> = {
@@ -90,7 +91,7 @@ const LOOKS_AT: Record<string, string> = {
   get_inbox_item: "an inbox item",
   list_sources: "transaction sources",
   list_pending_changes: "pending changes",
-  get_agent_instructions: "your AGENT.md",
+  get_agent_instructions: "your instructions",
   get_settings: "your Entity settings",
 };
 /** Tools whose saved result changes the Entity's name, time zone or today. */
@@ -851,10 +852,39 @@ export function AgentPanel(p: AgentPanelProps) {
       {settings && !settings.enabled && (
         <div className="agent-off card pad">
           <b>Vicino is off for {p.entity.name}</b>
-          <p>Turn it on in Settings.</p>
-          <button type="button" className="btn pri sm" onClick={p.openSettings}>
-            Open Settings
-          </button>
+          <p>It answers questions and sorts your inbox.</p>
+          <Disclosure id="agent-off-disclosure" settings={settings} />
+          <div className="agent-off-actions">
+            <button
+              type="button"
+              className="btn pri sm"
+              aria-describedby="agent-off-disclosure"
+              disabled={p.busy}
+              onClick={() =>
+                p.save(
+                  {
+                    method: "PUT",
+                    path: agent.settingsPath(p.entity.id),
+                    body: {
+                      enabled: true,
+                      mode: settings.mode,
+                      instructions: settings.instructions,
+                      expected_revision: settings.revision,
+                    },
+                  },
+                  () => {
+                    setReload((x) => x + 1);
+                    p.changed();
+                  },
+                )
+              }
+            >
+              Turn on
+            </button>
+            <button type="button" className="btn sm" onClick={p.openSettings}>
+              Settings
+            </button>
+          </div>
         </div>
       )}
       {settings?.enabled && (
@@ -1014,14 +1044,14 @@ export function AgentPanel(p: AgentPanelProps) {
                     {settings.mode !== "read_only" && (
                       <div className="agent-interview card pad">
                         <b>Teach Vicino your conventions</b>
-                        <small className="note">Updates AGENT.md after you approve.</small>
+                        <small className="note">Updates your instructions after you approve.</small>
                         <button
                           type="button"
                           className="btn sm"
                           disabled={p.busy}
                           onClick={() => void send(INTERVIEW_PROMPT, [])}
                         >
-                          Interview me for AGENT.md
+                          Interview me for instructions
                         </button>
                       </div>
                     )}
@@ -1319,7 +1349,7 @@ export function PendingCard({
         <div className="agent-md-draft">
           <Markdown text={plain(input.instructions)} />
           <small className="note">
-            Replaces AGENT.md as of revision {plain(input.expected_revision)}.
+            Replaces your instructions as of revision {plain(input.expected_revision)}.
           </small>
         </div>
       ) : editable ? (

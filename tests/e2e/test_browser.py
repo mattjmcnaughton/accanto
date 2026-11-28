@@ -586,9 +586,9 @@ def test_signed_in_workspace(tmp_path):
         browser("fill", f"{second} .two label:nth-of-type(2) input", "1000.00")
         browser("fill", f"{second} > label:nth-of-type(2) input", "1000.00")
         browser("click", "dialog[open] .dlg-f button.pri")
-        # A saved account opens its details in the same dialog.
-        browser("wait", "--text", "Remaining saved")
-        close_dialog()
+        # A saved account closes its dialog and shows in the list.
+        until("!document.querySelector('dialog[open]')")
+        browser("wait", "--text", "Synthetic savings")
         page = browser("snapshot")
         assert "Synthetic savings" in page, page
         assert "Unallocated" in page and "$4,000.00" in page
@@ -810,8 +810,7 @@ def test_signed_in_workspace(tmp_path):
         browser("find", "label", "Target (required)", "fill", "100.00")
         browser("find", "label", "Opening designation", "fill", "100.00")
         browser("click", "dialog[open] .dlg-f button.pri")
-        browser("wait", "--text", "Remaining saved")
-        close_dialog()
+        until("!document.querySelector('dialog[open]')")
         browser("wait", "--text", "Synthetic lifecycle cash")
         go("Activity")
         record_activity()

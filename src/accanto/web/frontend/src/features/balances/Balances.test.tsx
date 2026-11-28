@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Loan, PayoffSummary } from "../../lib/balances";
 import { activityPage } from "../../stories/mocks/activity";
@@ -377,6 +377,43 @@ it("adds a loan with optional fixed-rate terms, refusing an out-of-range rate", 
     }),
     expect.any(Function),
   );
+  // A payment is offered to the latest Plan draft as a fixed cost that pays this debt.
+  const draft = {
+    uuid: "draft",
+    name: "Example Plan",
+    number: 1,
+    revision: 3,
+    saved: false,
+    updated_at: "2026-10-01 00:00:00+00:00",
+    incomes: [{ source_id: "income", name: "Income", amount: "4000.00" }],
+    fixed_costs: [],
+    spending: "1000.00",
+    savings_funding: [],
+    saving_goals: [],
+    investments: [],
+    giving: [],
+  };
+  vi.mocked(globalThis.fetch).mockImplementation(async (path) =>
+    json(String(path).endsWith("/plans") ? [{ plan_id: "plan", revisions: [draft] }] : []),
+  );
+  const created = {
+    ...loans[1],
+    uuid: "loan-c",
+    name: "Example loan C",
+    monthly_payment: "110.00",
+  };
+  await act(async () => save.mock.calls[0][1](created));
+  fireEvent.click(await screen.findByRole("button", { name: "Add to Plan" }));
+  expect(screen.getByText(/Add the \$110\.00 payment to Example Plan's fixed/)).toBeTruthy();
+  const put = save.mock.calls[1][0];
+  expect(put.method).toBe("PUT");
+  expect(put.body.fixed_costs).toEqual([
+    expect.objectContaining({
+      name: "Example loan C",
+      amount: "110.00",
+      debt_account_id: "loan-c",
+    }),
+  ]);
 });
 
 it("shows the payoff on each card and flags a payment under the interest", async () => {

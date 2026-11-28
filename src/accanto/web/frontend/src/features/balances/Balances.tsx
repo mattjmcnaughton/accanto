@@ -20,6 +20,7 @@ import {
   plural,
 } from "../../lib/format";
 import { monthly } from "../../lib/monthly";
+import { createSpec, planDrafts } from "../create/create";
 import {
   Band,
   Chart,
@@ -121,6 +122,13 @@ export function Balances(p: ScreenProps) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [help, setHelp] = useState(false);
   const [notice, setNotice] = useState("");
+  /** A debt just added with a monthly payment, offered as a fixed cost in the latest Plan draft. */
+  const [offer, setOffer] = useState<Loan | null>(null);
+  const plans = useLoad(() => monthly.plans(p.entity.id), deps, {
+    enabled: offer !== null,
+    share: "plans",
+  });
+  const target = offer && plans.kind === "ready" ? planDrafts(plans.data)[0] : undefined;
   const accounts = loans.kind === "ready" ? loans.data : [];
   const observations = observed.kind === "ready" ? observed.data : [];
   const paymentsFor = (loan: Loan) =>
@@ -205,14 +213,16 @@ export function Balances(p: ScreenProps) {
     const error = problem(form);
     if (form.type === "loan") {
       if (form.record) return;
-      editor.submit(
-        error,
-        balances.createLoan(p.entity.id, {
-          name: form.value.name.trim(),
-          opening: { date: form.value.date, amount: form.value.amount.trim() },
-          ...terms(form.value.rate, form.value.payment),
-        }),
-      );
+      const spec = balances.createLoan(p.entity.id, {
+        name: form.value.name.trim(),
+        opening: { date: form.value.date, amount: form.value.amount.trim() },
+        ...terms(form.value.rate, form.value.payment),
+      });
+      if (error) return editor.submit(error, spec);
+      p.save(spec, (loan) => {
+        editor.saved();
+        if (loan.monthly_payment) setOffer(loan);
+      });
     } else {
       const v = { ...form.value, amount: form.value.amount.trim() };
       editor.submit(
@@ -349,6 +359,42 @@ export function Balances(p: ScreenProps) {
         discard={editor.discard}
       />
       <Notice text={notice} dismiss={() => setNotice("")} />
+      {offer?.monthly_payment && target && (
+        <output className="rec-notice">
+          <span>
+            Add the {formatMoney(offer.monthly_payment)} payment to {target.draft.name}'s fixed
+            costs?
+          </span>
+          <button
+            type="button"
+            className="btn sm pri"
+            disabled={p.busy}
+            onClick={() => {
+              const plan = target.draft.name;
+              p.save(
+                createSpec(p.entity.id, {
+                  kind: "fixed_cost",
+                  name: offer.name,
+                  planId: target.planId,
+                  draft: target.draft,
+                  amount: offer.monthly_payment ?? "",
+                  frequency: "Monthly",
+                  debtAccountId: offer.uuid,
+                }),
+                () => {
+                  setOffer(null);
+                  setNotice(`Added to ${plan}'s draft.`);
+                },
+              );
+            }}
+          >
+            Add to Plan
+          </button>
+          <button type="button" className="btn sm quiet" onClick={() => setOffer(null)}>
+            Not now
+          </button>
+        </output>
+      )}
       <LoadFailure state={loans} retry={again} />
       <LoadFailure state={payments} retry={again} />
       <LoadFailure state={observed} retry={again} />

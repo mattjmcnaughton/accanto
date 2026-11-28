@@ -285,7 +285,7 @@ it("records an investment contribution from one saving goal", async () => {
   await show("Table");
   fireEvent.click(await screen.findByRole("button", { name: "Record contribution" }));
   fireEvent.change(screen.getByLabelText("Amount (USD)"), { target: { value: "100.00" } });
-  fireEvent.change(screen.getByLabelText("Funding origin"), { target: { value: "savings" } });
+  fireEvent.change(screen.getByLabelText("Paid from"), { target: { value: "savings" } });
   fireEvent.click(screen.getByRole("button", { name: "Save contribution" }));
   expect(p.save).not.toHaveBeenCalled();
   expect(screen.getByRole("alert").textContent).toBe("Choose a saving goal.");

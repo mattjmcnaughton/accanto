@@ -224,10 +224,10 @@ def test_agent_journey(tmp_path):
         browser("find", "role", "link", "click", "--name", "Sign in", "--exact")
         until(f"document.querySelector('.side-user span')?.textContent === {ENTITY!r}")
 
-        # The agent is off until the owner opts in, from Settings only.
+        # The agent is off until the owner opts in; the panel links to its Settings.
         button("Vicino")
         until("!!document.querySelector('.agent .agent-off')")
-        button("Open Settings", ".agent")
+        button("Settings", ".agent")
         until("document.title === 'Settings · Accanto'")
         until("!!document.querySelector('#agent-enabled')")
         idle()
@@ -253,7 +253,7 @@ def test_agent_journey(tmp_path):
         button("Open Transactions inbox")
         until("document.querySelector('.ix-connect select')?.options.length > 1")
         browser("select", ".ix-connect select", "Fixture household plan")
-        button("Connect this plan")
+        button("Connect this budget")
         until("!!document.querySelector('.ix-accounts')")
         for name in ("Example Checking", "Sample Rewards Card"):
             browser("find", "label", name, "check")
@@ -441,7 +441,7 @@ def test_agent_journey(tmp_path):
         # Pending change only after the owner says yes. The stub keeps the
         # existing AGENT.md (empty here) and adds one section per answer.
         button("New conversation", ".agent")
-        button("Interview me for AGENT.md", ".agent")
+        button("Interview me for instructions", ".agent")
         until("!document.querySelector('.agent-log[aria-busy=true]')")
         idle()
         assert "categorize your recurring payees" in last_reply()
@@ -467,7 +467,7 @@ def test_agent_journey(tmp_path):
         )
         ask("Yes, save it")
         until("!!document.querySelector('.agent-msg .agent-card')")
-        assert "Update AGENT.md" in text(".agent-msg .agent-card")
+        assert "Update the agent's instructions" in text(".agent-msg .agent-card")
         browser("find", "role", "button", "click", "--name", "Pending changes 1")
         button("Apply", ".agent")
         until("/No pending changes/.test(document.querySelector('.agent').textContent)")

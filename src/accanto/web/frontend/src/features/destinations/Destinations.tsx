@@ -452,7 +452,7 @@ export function Destinations(p: ScreenProps & { kind?: DestinationKind }) {
               : "Donation",
     },
     {
-      header: "Funded from",
+      header: "Paid from",
       wide: true,
       cell: (row) =>
         row.funding_origin === "savings"
@@ -1143,7 +1143,7 @@ function EntryFields({
         />
         Adjustment to recorded total
       </label>
-      <Field label="Funding origin">
+      <Field label="Paid from">
         <select
           value={value.savings ? "savings" : "income"}
           onChange={(event) =>

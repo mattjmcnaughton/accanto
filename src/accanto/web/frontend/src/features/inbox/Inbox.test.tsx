@@ -116,7 +116,7 @@ it("records with Enter, keeps 1–6 inside the inbox, and sends the item's revis
   expect(workspaceKeys).toHaveBeenCalledWith("n");
   workspaceKeys.mockClear();
   fireEvent.keyDown(document.body, { key: "f" });
-  await screen.findByText(/Funding origin for Example Coffee Cart/);
+  await screen.findByText(/Paid from, for Example Coffee Cart/);
   fireEvent.keyDown(document.body, { key: "n" });
   expect(workspaceKeys).not.toHaveBeenCalledWith("n");
   fireEvent.keyDown(document.body, { key: "Escape" });

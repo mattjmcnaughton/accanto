@@ -544,9 +544,9 @@ it("connects a plan with the saved token and hands the chosen source back to syn
     />,
   );
   // Plans load on arrival; no token field exists on this screen.
-  await screen.findByLabelText("Plan");
+  await screen.findByLabelText("Budget");
   expect(screen.queryByLabelText(/access token/i)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Connect this plan" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect this budget" }));
   // Every account, including the last of many, is reachable in the list.
   fireEvent.click(await screen.findByLabelText(/Example Account 29/));
   fireEvent.click(screen.getByLabelText(/Example Account 0\b/));
@@ -651,6 +651,44 @@ it("resizes from its edge within bounds and remembers the width and full screen"
     "true",
   );
   await waitFor(() => expect(screen.getByText(/Vicino is off/)).toBeInTheDocument());
+});
+
+it("turns the assistant on from the panel, keeping its mode and instructions", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    json({
+      enabled: false,
+      mode: "read_only",
+      instructions: "Be brief.",
+      revision: 4,
+      provider: "OpenRouter, zero data retention",
+      retention_days: 30,
+      daily_message_cap: 200,
+    }),
+  );
+  const save = vi.fn();
+  render(
+    <AgentPanel
+      entity={entity}
+      busy={false}
+      refresh={0}
+      screen="home"
+      month="2026-11"
+      credentials={async () => session}
+      save={save}
+      close={vi.fn()}
+      openSettings={vi.fn()}
+      changed={vi.fn()}
+    />,
+  );
+  const turnOn = await screen.findByRole("button", { name: "Turn on" });
+  // The same disclosure as Settings, before anything is sent.
+  expect(turnOn).toHaveAccessibleDescription(/OpenRouter, zero data retention.*never sent/);
+  fireEvent.click(turnOn);
+  expect(save.mock.calls[0][0]).toMatchObject({
+    method: "PUT",
+    path: `/api/entities/${entity.id}/agent/settings`,
+    body: { enabled: true, mode: "read_only", instructions: "Be brief.", expected_revision: 4 },
+  });
 });
 
 it("keeps the partial reply and puts the question back when the owner stops a reply, and closes on Escape only when nothing typed would be lost", async () => {
@@ -1056,16 +1094,16 @@ it("starts an AGENT.md interview from an empty conversation and shows the drafte
       changed={vi.fn()}
     />,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Interview me for AGENT.md" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Interview me for instructions" }));
   await waitFor(() => expect(sent).toHaveLength(1));
-  expect(sent[0]).toMatch(/^Interview me to write my AGENT\.md/);
+  expect(sent[0]).toMatch(/^Interview me to write my standing instructions/);
 
   cleanup();
   render(
     <PendingCard
       change={change({
         tool: "propose_agent_instructions",
-        summary: "Update AGENT.md, the agent's standing instructions",
+        summary: "Update the agent's instructions",
         input: {
           instructions: "## Categories\n- Example Grocer is groceries.",
           expected_revision: 3,
