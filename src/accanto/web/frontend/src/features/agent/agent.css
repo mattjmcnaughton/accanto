@@ -169,6 +169,80 @@
 .md ol {
   padding-left: 20px;
 }
+.md blockquote,
+.md pre,
+.md hr {
+  margin: 0;
+}
+.md blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 10px;
+  color: var(--ink2);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+  background: var(--wash);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.md pre {
+  background: var(--wash);
+  border-radius: 7px;
+  padding: 8px 10px;
+  overflow-x: auto;
+}
+.md pre code {
+  background: none;
+  padding: 0;
+}
+.md a {
+  color: var(--brand);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.md-host,
+.md-image {
+  color: var(--ink3);
+}
+/* A wide table scrolls sideways inside the reply; each row stays on one line. */
+.md-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.md-table:focus-visible {
+  outline: 2px solid var(--brand);
+}
+.md table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.md th,
+.md td {
+  padding: 5px 9px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.md th {
+  font-weight: 600;
+  background: var(--wash);
+}
+.md tbody tr:last-child td {
+  border-bottom: 0;
+}
+.md .md-right {
+  text-align: right;
+}
+.md .md-center {
+  text-align: center;
+}
 .agent-tool {
   color: var(--ink3);
 }
