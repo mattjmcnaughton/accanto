@@ -384,8 +384,11 @@ export function inboxApi(
   {
     syncDelay = 400,
     run = "none",
+    blocked = null,
   }: {
     syncDelay?: number | "infinite";
+    /** Why the agent cannot propose, such as "read_only". */
+    blocked?: string | null;
     /** The proposal run: none yet, held mid-way, or finished. */
     run?: "none" | "held" | "done";
   } = {},
@@ -414,6 +417,7 @@ export function inboxApi(
       proposed: proposed.length,
       needs_you: proposed.filter((i) => !i.proposal?.category && !i.proposal?.skip).length,
       chunk: 25,
+      blocked,
     };
   };
   /** One step of the stand-in run per poll: the next 25 waiting items without a proposal. */
@@ -628,6 +632,24 @@ export function inboxApi(
       return HttpResponse.json({
         source: sources[0],
         counts: { added: 0, changed: 0, removed: 0, conflicts: 0, unchanged: 0, ignored: 0 },
+      });
+    }),
+    http.post(`${entity}/sources/:source/sync-and-propose`, async () => {
+      await delay(syncDelay);
+      state.run = {
+        id: crypto.randomUUID(),
+        state: "running",
+        steps: 0,
+        counts: {},
+        error_code: null,
+        started_at: "2026-11-20T14:00:00Z",
+        finished_at: null,
+      };
+      return HttpResponse.json({
+        source: sources[0],
+        counts: { added: 0, changed: 0, removed: 0, conflicts: 0, unchanged: 0, ignored: 0 },
+        proposals: runView(),
+        proposal_error: null,
       });
     }),
   ];

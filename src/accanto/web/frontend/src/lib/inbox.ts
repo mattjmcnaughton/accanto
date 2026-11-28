@@ -150,6 +150,8 @@ export interface ProposalRun {
   proposed: number;
   needs_you: number;
   chunk: number;
+  /** Why no run can start now (`agent_disabled`, `read_only`), else null. */
+  blocked: string | null;
 }
 
 export interface InboxWrite {
@@ -240,6 +242,12 @@ export const inbox = {
   sync: (entityId: UUID, sourceId: UUID): InboxWrite => ({
     method: "POST",
     path: `${root(entityId)}/sources/${encodeURIComponent(sourceId)}/sync`,
+    body: {},
+  }),
+  /** Sync, then start the proposal run; the sync stands when the run cannot start. */
+  syncAndPropose: (entityId: UUID, sourceId: UUID): InboxWrite => ({
+    method: "POST",
+    path: `${root(entityId)}/sources/${encodeURIComponent(sourceId)}/sync-and-propose`,
     body: {},
   }),
 };

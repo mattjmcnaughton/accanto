@@ -113,6 +113,13 @@ export const AgentProposing: Story = {
   parameters: { msw: [...inboxApi(seedInbox(), [source], { run: "held" }), ...mockApi()] },
 };
 
+/** Read only: Sync & propose is off, and its tooltip says why. */
+export const AgentReadOnly: Story = {
+  parameters: {
+    msw: [...inboxApi(seedInbox(), [source], { blocked: "read_only" }), ...mockApi()],
+  },
+};
+
 /** The run finished: unsure items carry the agent's question instead of a guess. */
 export const ProposalsReady: Story = { parameters: proposed };
 

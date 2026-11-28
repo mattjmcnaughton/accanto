@@ -160,6 +160,7 @@ async def _view(session, entity_id):
         "proposed": proposed,
         "needs_you": unsure,
         "chunk": CHUNK,
+        "blocked": await _settings_allow(session, entity_id),
     }
 
 
