@@ -23,6 +23,7 @@ import { Combobox, Icon } from "../../ui";
 import { type CreateRequest, createSpec, createdId } from "../create/create";
 import { TagPicker } from "../tags/Tags";
 import { type Entity, composing, useLoad } from "../workspace/shared";
+import { Disclosure } from "./AgentSettings";
 import { Markdown } from "./Markdown";
 import { useSpeech } from "./speech";
 import "./agent.css";
@@ -851,10 +852,39 @@ export function AgentPanel(p: AgentPanelProps) {
       {settings && !settings.enabled && (
         <div className="agent-off card pad">
           <b>Vicino is off for {p.entity.name}</b>
-          <p>Turn it on in Settings.</p>
-          <button type="button" className="btn pri sm" onClick={p.openSettings}>
-            Open Settings
-          </button>
+          <p>It answers questions and sorts your inbox.</p>
+          <Disclosure id="agent-off-disclosure" settings={settings} />
+          <div className="agent-off-actions">
+            <button
+              type="button"
+              className="btn pri sm"
+              aria-describedby="agent-off-disclosure"
+              disabled={p.busy}
+              onClick={() =>
+                p.save(
+                  {
+                    method: "PUT",
+                    path: agent.settingsPath(p.entity.id),
+                    body: {
+                      enabled: true,
+                      mode: settings.mode,
+                      instructions: settings.instructions,
+                      expected_revision: settings.revision,
+                    },
+                  },
+                  () => {
+                    setReload((x) => x + 1);
+                    p.changed();
+                  },
+                )
+              }
+            >
+              Turn on
+            </button>
+            <button type="button" className="btn sm" onClick={p.openSettings}>
+              Settings
+            </button>
+          </div>
         </div>
       )}
       {settings?.enabled && (

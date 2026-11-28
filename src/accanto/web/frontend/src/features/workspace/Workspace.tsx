@@ -343,6 +343,11 @@ export function Workspace({
     move(to, false, m);
     return true;
   }
+  /** The Settings section a link asked for, scrolled to once Settings has loaded. */
+  const [settingsAt, setSettingsAt] = useState<string>();
+  const toSettings = (at: string) => {
+    if (go("settings")) setSettingsAt(at);
+  };
   // Home's Continue opens one routine occurrence; any other arrival opens the list.
   const [routineStart, setRoutineStart] = useState<{ routine: string; on: string }>();
   useEffect(() => {
@@ -824,7 +829,8 @@ export function Workspace({
                     changed={changed}
                     flow={flow}
                     flowStarted={() => setFlow(0)}
-                    openSettings={() => go("settings")}
+                    openSettings={() => toSettings("provider-settings-heading")}
+                    openAssistant={() => toAssistant({})}
                     openReview={(m) => go("review", false, m)}
                   />
                 )}
@@ -857,6 +863,8 @@ export function Workspace({
                     saved={() => void refreshMetadata()}
                     openInbox={() => go("inbox")}
                     reportBug={session.report_bug}
+                    at={settingsAt}
+                    arrived={() => setSettingsAt(undefined)}
                   />
                 )}
                 {screen === "more" && !concealed && (
@@ -911,7 +919,7 @@ export function Workspace({
           streaming={(on) => {
             streaming.current = on;
           }}
-          openSettings={() => go("settings")}
+          openSettings={() => toSettings("agent-settings-heading")}
           changed={changed}
           settingsChanged={() => void refreshMetadata()}
           request={request}

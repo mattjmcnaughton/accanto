@@ -10,6 +10,22 @@ import { Tip } from "../../ui";
 import { type ScreenProps, useLoad } from "../workspace/shared";
 import { Markdown } from "./Markdown";
 
+/** What turning Vicino on sends to the model, shown wherever the owner can turn it on. */
+export function Disclosure({ id, settings }: { id: string; settings: Settings }) {
+  return (
+    <small id={id}>
+      {settings.provider}, up to {settings.daily_message_cap} messages a day.
+      <Tip label="What the model receives">
+        Each message sends your message, any images you attach, and what the Vicino&apos;s tools
+        read from this Entity, including notes, payees and names. API keys, source tokens, audit
+        history and other Entities are never sent. Conversations are kept for{" "}
+        {settings.retention_days} days after the last message or until you clear them; images are
+        never stored.
+      </Tip>
+    </small>
+  );
+}
+
 /**
  * Opt-in, Agent mode and AGENT.md for one Entity. Only a browser session can change these;
  * the agent and MCP clients cannot reach them (PRD AG-05, AG-07).
@@ -69,16 +85,7 @@ export function AgentSettings(p: ScreenProps) {
             <div className="setting">
               <div>
                 <label htmlFor="agent-enabled">Use Vicino for this Entity</label>
-                <small id="agent-disclosure">
-                  {current.provider}, up to {current.daily_message_cap} messages a day.
-                  <Tip label="What the model receives">
-                    Each message sends your message, any images you attach, and what the
-                    Vicino&apos;s tools read from this Entity, including notes, payees and names.
-                    API keys, source tokens, audit history and other Entities are never sent.
-                    Conversations are kept for {current.retention_days} days after the last message
-                    or until you clear them; images are never stored.
-                  </Tip>
-                </small>
+                <Disclosure id="agent-disclosure" settings={current} />
               </div>
               <input
                 id="agent-enabled"

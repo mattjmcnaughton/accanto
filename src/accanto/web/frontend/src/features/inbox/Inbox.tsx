@@ -100,7 +100,7 @@ type Noting = { ids: string[]; text: string };
 /** Statuses whose note can still change; a recorded item's note is on its actual entry. */
 const NOTABLE = new Set(["waiting", "skipped"]);
 const RUN_ERRORS: Record<string, string> = {
-  agent_disabled: "Vicino is turned off in Settings.",
+  agent_disabled: "Vicino is off.",
   read_only: "the Agent mode is Read only.",
   invalid_credential: "the sign-in that started it ended. Start it again.",
   agent_unavailable: "Vicino is not configured.",
@@ -144,6 +144,8 @@ export function Inbox(
     session?: BrowserSession;
     changed?: () => void;
     openSettings?: () => void;
+    /** Opens the assistant panel, which offers to turn the assistant on. */
+    openAssistant?: () => void;
     /** Opens a month's Review, the next step once nothing is waiting. */
     openReview?: (month: string) => void;
     /** Which inbox zero design to show; Storybook compares them. */
@@ -1641,7 +1643,11 @@ export function Inbox(
                 disabled={
                   busy || proposing || !proposals || proposals.proposed >= proposals.waiting
                 }
-                onClick={() => void startRun()}
+                onClick={() =>
+                  proposals?.blocked === "agent_disabled" && p.openAssistant
+                    ? p.openAssistant()
+                    : void startRun()
+                }
               >
                 {proposing ? "Proposing…" : "Propose with agent"}
               </button>

@@ -224,10 +224,10 @@ def test_agent_journey(tmp_path):
         browser("find", "role", "link", "click", "--name", "Sign in", "--exact")
         until(f"document.querySelector('.side-user span')?.textContent === {ENTITY!r}")
 
-        # The agent is off until the owner opts in, from Settings only.
+        # The agent is off until the owner opts in; the panel links to its Settings.
         button("Vicino")
         until("!!document.querySelector('.agent .agent-off')")
-        button("Open Settings", ".agent")
+        button("Settings", ".agent")
         until("document.title === 'Settings · Accanto'")
         until("!!document.querySelector('#agent-enabled')")
         idle()

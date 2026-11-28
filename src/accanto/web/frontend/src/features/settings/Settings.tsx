@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type BrowserSession, loadResource } from "../../lib/api";
 import { Head, Tip, Wait } from "../../ui";
 import { type ScreenProps, useLoad } from "../workspace/shared";
@@ -28,6 +28,9 @@ export interface SettingsProps extends ScreenProps {
   openInbox?: () => void;
   /** Report bug (TDD 21) is on for this User. */
   reportBug?: boolean;
+  /** A section heading's id to scroll to once the settings load, then `arrived`. */
+  at?: string;
+  arrived?: () => void;
 }
 // Suggestions only; the server remains the time zone validator.
 const zones =
@@ -43,9 +46,29 @@ export function Settings(p: SettingsProps) {
     { share: "entity-settings" },
   );
   const current = form || (state.kind === "ready" ? state.data : null);
+  const { at, arrived } = p;
+  const screenRef = useRef<HTMLElement>(null);
+  // Sections above the target load on their own and push it down, so it stays pinned while
+  // the screen settles.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Only a new target scrolls again.
+  useEffect(() => {
+    if (!at) return;
+    const pin = () => document.getElementById(at)?.scrollIntoView({ block: "start" });
+    pin();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(pin);
+    if (screenRef.current) observer?.observe(screenRef.current);
+    const settled = window.setTimeout(() => {
+      observer?.disconnect();
+      arrived?.();
+    }, 1500);
+    return () => {
+      observer?.disconnect();
+      window.clearTimeout(settled);
+    };
+  }, [at]);
   if (p.concealed) return null;
   return (
-    <section className="screen set-screen" aria-label="Settings">
+    <section ref={screenRef} className="screen set-screen" aria-label="Settings">
       <Head title="Settings" />
       {state.kind === "loading" && !current && (
         <Wait>

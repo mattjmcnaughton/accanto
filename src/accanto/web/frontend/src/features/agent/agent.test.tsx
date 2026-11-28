@@ -653,6 +653,44 @@ it("resizes from its edge within bounds and remembers the width and full screen"
   await waitFor(() => expect(screen.getByText(/Vicino is off/)).toBeInTheDocument());
 });
 
+it("turns the assistant on from the panel, keeping its mode and instructions", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    json({
+      enabled: false,
+      mode: "read_only",
+      instructions: "Be brief.",
+      revision: 4,
+      provider: "OpenRouter, zero data retention",
+      retention_days: 30,
+      daily_message_cap: 200,
+    }),
+  );
+  const save = vi.fn();
+  render(
+    <AgentPanel
+      entity={entity}
+      busy={false}
+      refresh={0}
+      screen="home"
+      month="2026-11"
+      credentials={async () => session}
+      save={save}
+      close={vi.fn()}
+      openSettings={vi.fn()}
+      changed={vi.fn()}
+    />,
+  );
+  const turnOn = await screen.findByRole("button", { name: "Turn on" });
+  // The same disclosure as Settings, before anything is sent.
+  expect(turnOn).toHaveAccessibleDescription(/OpenRouter, zero data retention.*never sent/);
+  fireEvent.click(turnOn);
+  expect(save.mock.calls[0][0]).toMatchObject({
+    method: "PUT",
+    path: `/api/entities/${entity.id}/agent/settings`,
+    body: { enabled: true, mode: "read_only", instructions: "Be brief.", expected_revision: 4 },
+  });
+});
+
 it("keeps the partial reply and puts the question back when the owner stops a reply, and closes on Escape only when nothing typed would be lost", async () => {
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     const url = String(path);
