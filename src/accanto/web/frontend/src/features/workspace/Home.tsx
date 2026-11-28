@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { LoadState } from "../../lib/api";
 import {
   daysBetween,
@@ -13,6 +12,7 @@ import {
 import type { ComparisonGroup, PlanRevision, ReviewResult } from "../../lib/monthly";
 import type { Dollars, Projection } from "../../lib/projections";
 import type { Routine } from "../../lib/routines";
+import type { Setup } from "../../lib/setup";
 import { type SpendingAlerts, headline } from "../../lib/spendingAlerts";
 import { Band, type BandPart, Empty, Wait, tint } from "../../ui";
 import { share } from "./PlanBreakdown";
@@ -101,6 +101,9 @@ export function Home({
   openRoutine,
   alerts,
   dismissAlert,
+  setup,
+  openAssistant,
+  hideSetup,
   retry,
 }: {
   /** The month Home shows, YYYY-MM. */
@@ -128,6 +131,10 @@ export function Home({
   /** Spending alerts (TDD 23) with this month's progress; shown for the current month only. */
   alerts?: LoadState<SpendingAlerts>;
   dismissAlert?: (alert: string) => void;
+  /** First-step progress for the setup checklist; absent once it is hidden. */
+  setup?: LoadState<Setup>;
+  openAssistant?: () => void;
+  hideSetup?: () => void;
   retry: () => void;
 }) {
   // A routine is due whether or not the Entity has a Plan yet, and comes first: it has a date.
@@ -143,11 +150,22 @@ export function Home({
       run: () => openRoutine?.(r.uuid, c.scheduled_on),
     });
   }
+  const checklist = (
+    <SetupChecklist
+      setup={setup?.kind === "ready" ? setup.data : null}
+      plans={plans}
+      newPlan={newPlan}
+      go={go}
+      openAssistant={openAssistant}
+      hide={hideSetup}
+    />
+  );
   if (!plans)
     return (
-      <Welcome newPlan={newPlan}>
+      <div className="screen home">
         <NeedsYou items={items} />
-      </Welcome>
+        {checklist}
+      </div>
     );
   const toReview = go && (() => go("review"));
   const name = monthName(month);
@@ -224,6 +242,7 @@ export function Home({
   return (
     <div className="screen home">
       <NeedsYou items={items} />
+      {checklist}
       {review.kind === "loading" ? (
         <Wait>
           <div className="card pad sk-card" aria-busy="true" aria-label="Loading this month">
@@ -696,52 +715,128 @@ function NeedsYou({ items }: { items: Item[] }) {
   );
 }
 
-/** First run: say what the app is for and offer the first action. */
-function Welcome({ newPlan, children }: { newPlan: () => void; children?: ReactNode }) {
+type Step = {
+  key: string;
+  title: string;
+  detail: string;
+  action: string;
+  done: boolean;
+  run?: () => void;
+  label?: string;
+};
+
+/**
+ * First steps, in an order where none dead-ends: balances come before the Plan so a saving or
+ * investing line has something to point at. It stays until every step is done or it is hidden.
+ */
+function SetupChecklist({
+  setup,
+  plans,
+  newPlan,
+  go,
+  openAssistant,
+  hide,
+}: {
+  /** Null while loading or after a failed read: only the Plan step is known then. */
+  setup: Setup | null;
+  plans: number;
+  newPlan: () => void;
+  go?: (to: Screen) => void;
+  openAssistant?: () => void;
+  hide?: () => void;
+}) {
+  if (!setup && plans) return null;
+  const steps: Step[] = [
+    {
+      key: "ynab",
+      title: "Connect YNAB",
+      detail: "Optional. Imports your transactions.",
+      action: "Connect",
+      done: !!setup?.transactions_connected,
+      run: go && (() => go("inbox")),
+    },
+    {
+      key: "balances",
+      title: "Add what you have today",
+      detail: "Savings, investments and debts.",
+      action: "Add",
+      done: !!setup?.balances_added,
+      run: go && (() => go("savings")),
+    },
+    {
+      key: "plan",
+      title: "Make your Plan",
+      detail: "Your income, and where each dollar goes.",
+      action: "Start",
+      label: "Create your first Plan",
+      done: plans > 0,
+      run: newPlan,
+    },
+  ];
+  if (setup?.transactions_connected)
+    steps.push({
+      key: "inbox",
+      title: "Clear the inbox",
+      detail: setup.inbox_waiting
+        ? `${plural(setup.inbox_waiting, "transaction")} waiting.`
+        : "Nothing waiting.",
+      action: "Open",
+      done: setup.inbox_waiting === 0,
+      run: go && (() => go("inbox")),
+    });
+  steps.push({
+    key: "assistant",
+    title: "Try Vicino",
+    detail: "It can sort the inbox for you.",
+    action: "Try it",
+    done: !!setup?.assistant_enabled,
+    run: openAssistant,
+  });
+  const done = steps.filter((step) => step.done).length;
+  if (done === steps.length) return null;
+  const next = steps.find((step) => !step.done);
   return (
-    <div className="screen home">
-      <div>
-        <h1 className="h1">Plan a month, record what happens, then compare the two</h1>
-        <p className="sub">
-          Accanto keeps what you intended, what you recorded and what your accounts held as separate
-          things, so the comparison stays honest.
-        </p>
-      </div>
-      <ol className="card steps3">
-        <li>
-          <button
-            type="button"
-            className="row"
-            id="home-create"
-            aria-label="Create your first Plan"
-            onClick={newPlan}
-            data-row
-          >
-            <span className="t">
-              Create a Plan
-              <small>Name your income, then give every dollar a job.</small>
-            </span>
-            <span className="go">Create a Plan</span>
-          </button>
-        </li>
-        <li>
-          <div className="row">
-            <span className="t">
-              Record activity
-              <small>Record what you earn, spend, save and give in Activity.</small>
-            </span>
-          </div>
-        </li>
-        <li>
-          <div className="row">
-            <span className="t">
-              Review the month
-              <small>See recorded against planned in Review, and resolve anything unknown.</small>
-            </span>
-          </div>
-        </li>
+    <section className="setup" aria-labelledby="home-setup">
+      <h2 className="h2" id="home-setup">
+        Get set up{" "}
+        <span>
+          {done} of {steps.length} done
+        </span>
+      </h2>
+      <ol className="card steps3" aria-label="Setup steps">
+        {steps.map((step) => (
+          <li key={step.key} className={step.done ? "done" : undefined}>
+            {step.done || !step.run ? (
+              <div className="row">
+                <span className="t">
+                  {step.title}
+                  <small>{step.done ? "Done" : step.detail}</small>
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="row"
+                id={step.key === "plan" ? "home-create" : undefined}
+                aria-label={step.label}
+                onClick={step.run}
+                data-row
+              >
+                <span className="t">
+                  {step.title}
+                  <small>{step.detail}</small>
+                </span>
+                <span className={`go${step === next ? " next" : ""}`}>{step.action}</span>
+              </button>
+            )}
+          </li>
+        ))}
       </ol>
-      {children}
-    </div>
+      {hide && (
+        <button type="button" className="btn quiet sm" onClick={hide}>
+          Hide checklist
+        </button>
+      )}
+    </section>
   );
 }

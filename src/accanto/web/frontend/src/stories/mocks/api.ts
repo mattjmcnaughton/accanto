@@ -86,6 +86,23 @@ const resources = {
     loaded: alertList(),
     empty: { ...alertList(), spending_alerts: [] },
   },
+  setup: {
+    path: `${entity}/setup`,
+    loaded: {
+      transactions_connected: true,
+      balances_added: true,
+      plan_created: true,
+      inbox_waiting: 0,
+      assistant_enabled: true,
+    },
+    empty: {
+      transactions_connected: false,
+      balances_added: false,
+      plan_created: false,
+      inbox_waiting: 0,
+      assistant_enabled: false,
+    },
+  },
   tags: { path: `${entity}/tags`, loaded: data.tags, empty: [] },
   spendingSubcategories: {
     path: `${entity}/spending-subcategories`,

@@ -798,6 +798,7 @@ export function Workspace({
                     openRoutine={(routine, on) => {
                       if (go("routines")) setRoutineStart({ routine, on });
                     }}
+                    openAssistant={() => toAssistant({})}
                     retainedDirty={(value) => {
                       planDirty.current = value;
                     }}

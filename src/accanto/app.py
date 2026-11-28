@@ -29,6 +29,7 @@ from accanto.routers import (
     routines,
     savings,
     schedules,
+    setup,
     sources,
     spending_alerts,
     spending_subcategories,
@@ -181,6 +182,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(monthly.router)
     app.include_router(routines.router)
+    app.include_router(setup.router)
     app.include_router(schedules.router)
     app.include_router(projections.router)
     app.include_router(savings.router)

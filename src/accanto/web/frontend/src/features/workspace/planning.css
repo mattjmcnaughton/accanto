@@ -810,3 +810,29 @@
   padding: 2px 8px;
   font-size: 12.5px;
 }
+/* Home's setup checklist (first steps until done or hidden). */
+.setup {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.setup > .card {
+  width: 100%;
+}
+.setup .steps3 .row .t small {
+  white-space: normal;
+}
+.setup .steps3 > li.done .row::before {
+  content: "✓";
+  background: var(--good);
+  color: var(--surface);
+}
+.setup .steps3 > li.done .t {
+  color: var(--ink3);
+}
+.setup .go.next {
+  background: var(--brand);
+  color: var(--brand-ink);
+  padding: 6px 12px;
+  border-radius: 8px;
+}

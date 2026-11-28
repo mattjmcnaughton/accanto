@@ -90,6 +90,7 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | GET | `/routines/{routine_id}/occurrences/{scheduled_on}` | One occurrence's checklist; 404 on a date the cadence does not schedule |
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}` | `{skipped, note, expected_revision}` skips or reopens the occurrence (0 before it is stored) |
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}/steps/{step_id}` | `{status, note?}`: `done`, `skipped` or `null` to clear |
+| GET | `/setup` | Home's setup checklist: `{transactions_connected, balances_added, plan_created, inbox_waiting, assistant_enabled}` in one query. UI-only; not an agent tool |
 | GET | `/spending-alerts` | This month's Spending alerts with their Plan amount and progress ([Spending alerts](#spending-alerts)) |
 | POST | `/spending-alerts` | `{category, spending_subcategory_id?, fixed_cost_id?, thresholds}`; one per target |
 | PUT | `/spending-alerts/{alert_id}` | `{thresholds, expected_revision}` |
