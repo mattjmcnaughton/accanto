@@ -11,6 +11,7 @@ import { ConnectSource } from "../inbox/ConnectSource";
 import { TransactionProviderSettings } from "../settings/TransactionProviderSettings";
 import { AgentPanel, PendingCard, plain } from "./AgentPanel";
 import { AgentSettings } from "./AgentSettings";
+import { ModelKey } from "./ModelKey";
 import { Markdown } from "./Markdown";
 
 afterEach(() => {
@@ -573,7 +574,6 @@ it("discloses what the agent sends before the owner turns it on", async () => {
       revision: 0,
       provider: "OpenRouter, zero data retention",
       retention_days: 30,
-      daily_message_cap: 200,
     }),
   );
   const save = vi.fn();
@@ -662,7 +662,6 @@ it("turns the assistant on from the panel, keeping its mode and instructions", a
       revision: 4,
       provider: "OpenRouter, zero data retention",
       retention_days: 30,
-      daily_message_cap: 200,
     }),
   );
   const save = vi.fn();
@@ -1162,4 +1161,50 @@ it("creates a subcategory and a tag from a drafted entry's card, and applies wit
   expect(create.mock.calls[1][0]).toEqual({ kind: "tag", name: "Italy trip" });
   create.mock.calls[1][1]("tag-new");
   expect(edit).toHaveBeenLastCalledWith(expect.objectContaining({ tag_ids: ["tag-new"] }));
+});
+
+it("saves a model key once and shows only its last four characters and spend", async () => {
+  // Built at runtime so no credential-shaped string is committed.
+  const invented = ["sk-or-v1", "synthetic", "test", "key", "1234"].join("-");
+  let saved = false;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (init?.method === "PUT") {
+      saved = true;
+      return json({});
+    }
+    if (url.endsWith("/usage"))
+      return json(
+        saved
+          ? {
+              source: "key",
+              usd_today: 0.05,
+              usd_week: 0.4,
+              usd_month: 1.25,
+              usd_total: 1.25,
+              limit_usd: null,
+              remaining_usd: null,
+              limit_reset: null,
+            }
+          : { source: null },
+      );
+    return json({
+      source: saved ? "own" : null,
+      hint: saved ? "1234" : null,
+      limit_usd: null,
+      limit_reset: null,
+    });
+  });
+  render(<ModelKey credentials={async () => session} />);
+  expect(await screen.findByText(/No key yet/)).toBeVisible();
+  const field = screen.getByLabelText("OpenRouter key");
+  fireEvent.change(field, { target: { value: invented } });
+  fireEvent.submit(field.closest("form") as HTMLFormElement);
+  expect(await screen.findByText(/Your OpenRouter key ending 1234/)).toBeVisible();
+  expect(screen.getByLabelText("OpenRouter key")).toHaveValue("");
+  expect(screen.getByLabelText("Spend on your key")).toHaveTextContent("$1.25");
+  expect(document.body.textContent).not.toContain(invented);
+  const put = fetch.mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(put?.[0]).toBe("/api/agent-key");
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ key: invented });
 });

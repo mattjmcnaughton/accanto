@@ -5485,7 +5485,6 @@ export const agentSettings = {
   revision: 0,
   provider: "OpenRouter (zero data retention)",
   retention_days: 30,
-  daily_message_cap: 200,
 };
 
 /** Invented tags (TDD 05); fixtures carry none until a story applies them. */
@@ -5586,3 +5585,23 @@ export const bugReports = [
     resolved_at: "2026-11-25T10:00:00Z",
   },
 ];
+
+// Assistant model key (TDD 24): an invented key's last four characters only.
+export const modelKey = {
+  source: "own",
+  hint: "7f3a",
+  limit_usd: null,
+  limit_reset: null,
+};
+export const noModelKey = { ...modelKey, source: null, hint: null };
+export const modelKeyUsage = {
+  source: "key",
+  usd_today: 0.04,
+  usd_week: 0.31,
+  usd_month: 1.18,
+  usd_total: 2.9,
+  limit_usd: null,
+  remaining_usd: null,
+  limit_reset: null,
+};
+export const noModelKeyUsage = { source: null };

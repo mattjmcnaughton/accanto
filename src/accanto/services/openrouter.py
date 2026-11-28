@@ -1,12 +1,17 @@
 """Model resolution for the built-in agent (TDD 03), after aleph's openrouter.py.
 
 A thin factory: pydantic-ai's OpenRouter provider owns the protocol. Built models
-are cached per (id, key) so each request does not open a new HTTP pool. Every
-request is routed only to zero-data-retention endpoints (PRD AG-04, AG-09).
+are cached per model id and key digest so each request does not open a new HTTP
+pool. The key is always the calling User's own or provisioned key
+(services.agent_keys); there is no operator key. Every request is routed only
+to zero-data-retention endpoints (PRD AG-04, AG-09).
 """
 
+import hashlib
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
+
+from pydantic import SecretStr
 
 if TYPE_CHECKING:
     from pydantic_ai.models import Model
@@ -14,6 +19,8 @@ if TYPE_CHECKING:
 
 STUB_MODEL_ID = "stub"
 _cache: "dict[tuple[str, str], OpenRouterModel]" = {}
+# One model per active key; past this, rotated keys are dropped with the rest.
+MAX_CACHED = 64
 
 
 class AgentUnavailableError(Exception):
@@ -33,13 +40,11 @@ def agent_model_id(config) -> str:
             "test",
         }:
             raise AgentUnavailableError("AGENT_MODEL=stub is for tests only.")
-        return model_id
-    if not config.openrouter_api_key.get_secret_value():
-        raise AgentUnavailableError("An operator must set OPENROUTER_API_KEY.")
     return model_id
 
 
-def resolve_model(config) -> "Model":
+def resolve_model(config, key: SecretStr | None) -> "Model":
+    """The model for one User's call; key is their OpenRouter key (None for stub)."""
     # Imported here: pydantic-ai and openai cost seconds of startup on the Box, and
     # Settings reads (provider_label) do not need them.
     from pydantic_ai.models.openrouter import OpenRouterModel, OpenRouterModelSettings
@@ -50,17 +55,24 @@ def resolve_model(config) -> "Model":
     model_id = agent_model_id(config)
     if model_id == STUB_MODEL_ID:
         return build_stub_model()
-    key = config.openrouter_api_key.get_secret_value()
-    model = _cache.get((model_id, key))
+    # Never build without a key: the provider would read OPENROUTER_API_KEY
+    # from the environment and bill whoever owns it.
+    if key is None or not key.get_secret_value():
+        raise AgentUnavailableError("Add your OpenRouter key in Settings.")
+    secret = key.get_secret_value()
+    cached = (model_id, hashlib.sha256(secret.encode()).hexdigest())
+    model = _cache.get(cached)
     if model is None:
+        if len(_cache) >= MAX_CACHED:
+            _cache.clear()
         model = OpenRouterModel(
             model_id,
-            provider=OpenRouterProvider(api_key=key),
+            provider=OpenRouterProvider(api_key=secret),
             settings=OpenRouterModelSettings(
                 openrouter_provider={"zdr": True, "data_collection": "deny"}
             ),
         )
-        _cache[(model_id, key)] = model
+        _cache[cached] = model
     return model
 
 

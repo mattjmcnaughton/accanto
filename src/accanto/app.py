@@ -14,6 +14,7 @@ from accanto.logging import configure_logging
 from accanto.oidc import OIDCProvider
 from accanto.routers import (
     agent,
+    agent_keys,
     api_keys,
     balances,
     browser_auth,
@@ -198,6 +199,7 @@ def create_app() -> FastAPI:
     app.include_router(sources.router)
     app.include_router(sources.provider_router)
     app.include_router(agent.router)
+    app.include_router(agent_keys.router)
 
     # MCP v1 at /mcp (TDD 03), dispatched before routing so the SPA never
     # answers it. API keys only; see docs/technical/mcp-clients.md.

@@ -4,6 +4,7 @@ import { Head, Tip, Wait } from "../../ui";
 import { type ScreenProps, useLoad } from "../workspace/shared";
 import "./settings.css";
 import { AgentSettings } from "../agent/AgentSettings";
+import { ModelKey } from "../agent/ModelKey";
 import { BugReports } from "../bugReport/BugReports";
 import { ApiKeys } from "./ApiKeys";
 import { DeleteEntity } from "./DeleteEntity";
@@ -221,6 +222,7 @@ export function Settings(p: SettingsProps) {
       <EntityMembers entityId={p.entity.id} credentials={p.credentials} disabled={p.busy} />
       <Notifications {...p} />
       <AgentSettings {...p} />
+      <ModelKey credentials={p.credentials} disabled={p.busy} />
       {p.entity.role === "member" ? (
         <section aria-labelledby="provider-member-heading">
           <h2 className="h2" id="provider-member-heading">

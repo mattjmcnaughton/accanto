@@ -71,7 +71,6 @@ async def scenario():
             "browser_origin": "http://test",
             "browser_csrf_secret": SecretStr("synthetic-entities-csrf-secret-long"),
             "agent_model": "stub",
-            "agent_daily_message_cap": 2,
         }
     )
     app = create_app()
@@ -347,9 +346,6 @@ async def scenario():
 
         assert "event: done" in (await message(family_root)).text
         assert "event: done" in (await message(personal_root)).text
-        capped = await message(family_root)
-        assert capped.status_code == 429
-        assert capped.json()["detail"]["code"] == "daily_cap_reached"
         # Each Entity keeps its own conversation.
         for root in (family_root, personal_root):
             stored = (await signed_in.get(root + "/agent/conversation")).json()

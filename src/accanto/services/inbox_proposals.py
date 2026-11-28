@@ -30,7 +30,7 @@ from accanto.dtos import tools as t
 from accanto.models import inbox as st
 from accanto.models import monthly as m
 from accanto.repositories import jobs
-from accanto.services import agent_settings, inbox
+from accanto.services import agent_keys, agent_settings, inbox
 from accanto.services.access import RejectionError, resolve_stored_credential
 from accanto.services.destinations import read_destinations
 from accanto.services.jobs import Step, StepError
@@ -76,12 +76,10 @@ async def _settings_allow(session, entity_id):
 
 async def start_run(session, actor, entity_uuid, config):
     """Queue a run, or return the active one. Records nothing."""
-    try:
-        agent_model_id(config)
-    except AgentUnavailableError as error:
-        raise RejectionError("agent_unavailable", str(error), 503) from None
     async with session.begin():
         actor, entity = await authorize(session, actor, entity_uuid, lock=True)
+        # The starter's own or provisioned key pays for the run (TDD 24).
+        await agent_keys.model_key(session, actor.user_id, config)
         # Steps re-check this credential by UUID; OAuth (MCP) has none to store.
         if actor.credential_kind not in {"session", "api_key"}:
             raise RejectionError(
@@ -235,12 +233,12 @@ def _prompt(items, options, agent_md):
 def proposal_step(config, sessions, model_resolver=None):
     """The job handler for `inbox_proposals`, bound to sessions and config."""
 
-    def model():
+    def model(key):
         if model_resolver is not None:
-            return model_resolver(config)
+            return model_resolver(config, key)
         if agent_model_id(config) == STUB_MODEL_ID:
             return build_stub_proposer()
-        return resolve_model(config)
+        return resolve_model(config, key)
 
     async def step(run) -> Step:
         if run.credential_kind is None or run.credential_uuid is None:
@@ -264,6 +262,10 @@ def proposal_step(config, sessions, model_resolver=None):
                 blocked = await _settings_allow(session, entity["id"])
                 if blocked:
                     raise StepError(blocked)
+                try:
+                    key = await agent_keys.model_key(session, actor.user_id, config)
+                except RejectionError as error:
+                    raise StepError(error.code) from None
                 agent_md = (await agent_settings.current(session, entity["id"]))[
                     "instructions"
                 ]
@@ -293,7 +295,7 @@ def proposal_step(config, sessions, model_resolver=None):
         try:
             result = await _agent().run(
                 _prompt(items, options, agent_md),
-                model=model(),
+                model=model(key),
                 usage_limits=UsageLimits(request_limit=2),
             )
             answers = {p.item_id: p for p in result.output.proposals}

@@ -61,7 +61,6 @@ async def scenario():
             "browser_origin": "http://test",
             "browser_csrf_secret": SecretStr("synthetic-fire-csrf-secret-long-enough"),
             "agent_model": "stub",
-            "agent_daily_message_cap": 40,
         }
     )
     app = create_app()

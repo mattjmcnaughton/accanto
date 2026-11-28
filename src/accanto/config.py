@@ -45,10 +45,13 @@ class Settings(BaseSettings):
 
     # Built-in agent (TDD 03). AGENT_MODEL is an OpenRouter model id, or "stub"
     # for the deterministic test model (refused for a public HTTPS origin).
-    # Local development: OPENROUTER_API_KEY=$(cat ~/.config/accanto/...key).
-    openrouter_api_key: SecretStr = SecretStr("")
+    # There is no operator key (TDD 24): each User's own or provisioned key pays
+    # for their messages, and a User without one cannot use a real model. The
+    # management key only creates and deletes provisioned keys
+    # (python -m accanto.agent_keys).
+    openrouter_management_key: SecretStr = SecretStr("")
+    openrouter_api_url: str = "https://openrouter.ai/api/v1"
     agent_model: str = ""
-    agent_daily_message_cap: int = 200
     agent_reply_timeout: float = 90
     agent_concurrent_replies: int = 2
     agent_heartbeat_seconds: float = 15

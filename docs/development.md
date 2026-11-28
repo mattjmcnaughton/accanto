@@ -332,22 +332,21 @@ PostgreSQL; it does not establish compatibility with any hosted client.
 ## Built-in agent (TDD 03)
 
 The built-in agent is off until an Entity opts in from **Settings → Agent**.
-Its backend needs `AGENT_MODEL` and, for a real model, `OPENROUTER_API_KEY`:
+Its backend needs `AGENT_MODEL`; a real model also needs the signed-in User's own
+OpenRouter key, saved in **Settings → Agent model key** ([TDD 24](tdds/24-per-user-model-keys.md)):
 
 - `AGENT_MODEL=stub` selects the deterministic test model
   (`services/stub_model.py`): no network, nothing leaves Accanto. It is refused
   when `BROWSER_ORIGIN` is a public HTTPS origin. Tests and e2e use it.
 - A real model is an OpenRouter id, for example `AGENT_MODEL=openai/gpt-6-luna`,
-  routed only to zero-data-retention endpoints. For local development load the
-  key into the environment without printing it:
-  `OPENROUTER_API_KEY=$(cat ~/.config/accanto/openrouter-local-accanto.key)`.
-  Never commit, log or paste the key, and use only synthetic data with it.
+  routed only to zero-data-retention endpoints. There is no operator key: paste
+  your own key in Settings (it needs `SOURCE_SECRET_KEY`). Never commit, log or
+  paste the key elsewhere, and use only synthetic data with it.
 
 Turns stream SSE from `POST /api/entities/{id}/agent/conversation/messages`
 (`delta`, `tool`, `pending_change`, `done`, `error`, and `: ping`). Limits:
-8 model requests and 90 s per reply, 2 replies at once, one per conversation,
-`AGENT_DAILY_MESSAGE_CAP` (default 200) owner messages per User, across all their
-Entities, per 24 hours.
+8 model requests and 90 s per reply, 2 replies at once, one per conversation;
+spend is limited by each User's OpenRouter key.
 Conversations keep plain text only and expire 30 days after the last turn. Logs
 carry operation and tool names, timings, token counts and error codes; never
 prompts, replies, tool results or images. `tests/conftest.py` sets
@@ -410,12 +409,12 @@ terminal from the repository root, with PostgreSQL running (in an orb:
 
    ```sh
    export AGENT_MODEL=openai/gpt-6-luna
-   export OPENROUTER_API_KEY=$(cat ~/.config/accanto/openrouter-local-accanto.key)
    uv run uvicorn accanto.app:app --host 127.0.0.1 --port 55438 --no-access-log
    ```
 
    Keep `SOURCE_SECRET_KEY` for the life of the database: a source connected
-   under one key cannot be synced under another. Never echo either key.
+   under one key cannot be synced under another, nor a saved OpenRouter key read.
+   For a real model, paste your OpenRouter key in Settings → Agent model key.
 
 6. Open `http://127.0.0.1:55438` and choose **Sign in**; the fixture approves
    `synthetic@example.test` automatically.

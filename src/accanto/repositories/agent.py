@@ -121,20 +121,6 @@ async def messages(session, conversation_id, limit=None):
     return list(reversed(rows))
 
 
-async def owner_messages_since(session, user_id, since):
-    """The owner's messages across all their Entities: the daily cap is per User."""
-    return await session.scalar(
-        select(func.count())
-        .select_from(a.messages)
-        .join(a.conversations, a.conversations.c.id == a.messages.c.conversation_id)
-        .where(
-            a.conversations.c.user_id == user_id,
-            a.messages.c.role == "owner",
-            a.messages.c.created_at >= since,
-        )
-    )
-
-
 async def insert_turn(
     session,
     user_id,

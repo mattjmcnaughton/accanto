@@ -49,7 +49,7 @@ configuration is implicitly authorized by the local implementation.
    head`; for an existing database, use the same additive upgrade path. Do not
    reset, recreate, truncate or downgrade a populated database to repair startup.
    Serialize migrations and hold traffic if compatibility is uncertain. The current
-   supported revision is `7b048`.
+   supported revision is `7c049`.
 3. Create/configure a distinct runtime login through the provider's approved secret
    path. It must own no tables/schema, have no superuser/BYPASSRLS/role administration,
    and have no inherited privileged roles or ability to disable triggers. Apply the
@@ -243,6 +243,21 @@ backfill; `7a047` code never reads them. Reapply the runtime grants so
 `GRANT SELECT, INSERT, UPDATE, DELETE ON spending_alert, spending_alert_notice TO accanto_app;`
 `GRANT USAGE, SELECT ON SEQUENCE spending_alert_id_seq TO accanto_app;`
 (or rerun the whole recipe). The downgrade drops the alerts and their notices.
+
+`7c049` adds per-user OpenRouter keys ([TDD 24](../tdds/24-per-user-model-keys.md)):
+a new table `agent_model_key`. Additive, no backfill; `7b048` code never reads it,
+and the code no longer reads `OPENROUTER_API_KEY`: from this release every User
+needs their own or a provisioned key to use Vicino. Reapply the runtime
+grants so `accanto_app` can use the new table and its identity sequence:
+`GRANT SELECT, INSERT, UPDATE, DELETE ON agent_model_key TO accanto_app;`
+`GRANT USAGE, SELECT ON SEQUENCE agent_model_key_id_seq TO accanto_app;`
+(or rerun the whole recipe). Keys are encrypted with `SOURCE_SECRET_KEY`, so it
+must be set before anyone saves one. Set the secret `OPENROUTER_MANAGEMENT_KEY`
+to provision keys, provision each User who should keep Vicino
+(`python -m accanto.agent_keys provision <email>`, $10 a month by default), then
+remove the `OPENROUTER_API_KEY` secret and delete that key in OpenRouter. The
+downgrade drops the keys and needs `OPENROUTER_API_KEY` back for older code;
+provisioned keys must then be deleted in OpenRouter by hand.
 These are compatibility prerequisites, not
 proof every older app is safe. An earlier image's `/readyz` either accepts any
 revision or pins `5k019` and refuses `5l020`; neither answer is the compatibility

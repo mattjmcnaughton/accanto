@@ -1,14 +1,15 @@
 """Built-in agent turns: admit, run, follow, settle (TDD 03), after aleph's tutor.py.
 
 admit() checks everything before the first byte: browser session, enablement,
-daily cap, one reply per conversation, the concurrency limit. start() runs the
-agent with the model injected in its own task, which records SSE frames on the
-turn's Run; tool calls open their own short sessions bound to this owner and
-Entity, so no transaction spans a model call. follow() streams a Run's frames to
-one connection. A turn outlives its connection: iOS drops a backgrounded page's
-stream, and the client follows the same Run again from the frames it already
-has, so nothing runs twice. Only stop() or a failure ends a turn early. settle()
-stores both messages in one transaction; a failed or stopped turn stores none.
+the User's model key (TDD 24), one reply per conversation, the concurrency
+limit. start() runs the agent with the model injected in its own task, which
+records SSE frames on the turn's Run; tool calls open their own short sessions
+bound to this owner and Entity, so no transaction spans a model call. follow()
+streams a Run's frames to one connection. A turn outlives its connection: iOS
+drops a backgrounded page's stream, and the client follows the same Run again
+from the frames it already has, so nothing runs twice. Only stop() or a failure
+ends a turn early. settle() stores both messages in one transaction; a failed or
+stopped turn stores none.
 
 Telemetry is operation names, tool names, timings, token counts and error codes.
 Never prompts, replies, tool results or images.
@@ -20,10 +21,11 @@ import os
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from uuid import UUID, uuid4
 
 import structlog
+from pydantic import SecretStr
 from pydantic_ai import UsageLimits
 from pydantic_ai.exceptions import (
     ModelHTTPError,
@@ -42,7 +44,7 @@ from pydantic_ai.run import AgentRunResultEvent
 from accanto import telemetry
 from accanto.agents.sidebar import SidebarDeps, ToolRejectedError, build_sidebar_agent
 from accanto.repositories import agent as conversations
-from accanto.services import agent_settings
+from accanto.services import agent_keys, agent_settings
 from accanto.services.access import AuthenticatedActor, RejectionError
 from accanto.services.agent_context import (
     entity_day,
@@ -107,6 +109,8 @@ class Turn:
     claim: tuple = ()
     # None starts a conversation with this turn (TDD 08).
     conversation_id: int | None = None
+    # The User's OpenRouter key that pays for this turn (TDD 24); None for stub.
+    key: SecretStr | None = None
 
 
 @dataclass
@@ -178,10 +182,6 @@ class AgentTurns:
             raise RejectionError(
                 "message_too_long", "Messages are limited to 4,000 characters.", 422
             )
-        try:
-            self.resolve_model(self.config)
-        except AgentUnavailableError as error:
-            raise RejectionError("agent_unavailable", str(error), 503) from None
         async with self.sessions() as session, session.begin():
             _, entity = await authorize(session, actor, entity_uuid, lock=False)
             settings = await agent_settings.current(session, entity["id"])
@@ -189,16 +189,9 @@ class AgentTurns:
                 raise RejectionError(
                     "agent_disabled", "Turn on Vicino in Settings first.", 409
                 )
-            day_start = datetime.now(UTC) - timedelta(days=1)
-            sent = await conversations.owner_messages_since(
-                session, actor.user_id, day_start
-            )
-            if sent >= self.config.agent_daily_message_cap:
-                raise RejectionError(
-                    "daily_cap_reached",
-                    "Vicino's daily message limit is reached. Try tomorrow.",
-                    429,
-                )
+            # The User's own or provisioned key pays for their turns (TDD 24);
+            # its OpenRouter spend limit is the only limit on them.
+            key = await agent_keys.model_key(session, actor.user_id, self.config)
             row = (
                 None
                 if conversation is None
@@ -218,6 +211,10 @@ class AgentTurns:
                 if row
                 else []
             )
+        try:
+            self.resolve_model(self.config, key)
+        except AgentUnavailableError as error:
+            raise RejectionError("agent_unavailable", str(error), 503) from None
         # A new conversation's first turn waits for nothing: no other turn can
         # be in it yet. Other conversations' replies never block this one.
         claim = row["id"] if row else uuid4()
@@ -250,6 +247,7 @@ class AgentTurns:
             prior=history(prior),
             claim=(claim, until),
             conversation_id=row["id"] if row else None,
+            key=key,
         )
 
     def start(self, turn: Turn, key: str | None) -> Run:
@@ -432,7 +430,7 @@ class AgentTurns:
                     prompt,
                     deps=deps,
                     message_history=turn.prior,
-                    model=self.resolve_model(self.config),
+                    model=self.resolve_model(self.config, turn.key),
                     usage_limits=UsageLimits(request_limit=REQUEST_LIMIT),
                 ) as events,
             ):

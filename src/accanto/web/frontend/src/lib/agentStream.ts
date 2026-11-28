@@ -27,7 +27,6 @@ export interface AgentSettings {
   revision: number;
   provider: string;
   retention_days: number;
-  daily_message_cap: number;
 }
 export interface PendingChange {
   id: UUID;

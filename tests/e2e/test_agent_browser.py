@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from accanto.models.monthly import entities, users
 from accanto.services.api_keys import issue_key
 from tests.e2e.test_browser import ROOT, free_port, wait_ready
+from tests.fakes.openrouter_server import synthetic_key
 from tests.fakes.ynab_server import FAKE_TOKEN
 
 ENTITY = "Synthetic Agent Entity"
@@ -41,7 +42,8 @@ def test_agent_journey(tmp_path):
     assert parsed.host in {"127.0.0.1", "localhost"}, "Use local test services only"
     assert (ROOT / "src/accanto/web/frontend/dist/index.html").is_file()
     app_port, issuer_port, ynab_port = free_port(), free_port(), free_port()
-    assert len({app_port, issuer_port, ynab_port}) == 3
+    openrouter_port = free_port()
+    assert len({app_port, issuer_port, ynab_port, openrouter_port}) == 4
     origin = f"http://127.0.0.1:{app_port}"
     issuer = f"http://127.0.0.1:{issuer_port}"
     # The fixture provider signs synthetic-user; this run's issuer is unique.
@@ -84,6 +86,7 @@ def test_agent_journey(tmp_path):
         "ACCANTO_TEST_OIDC_ISSUER": issuer,
         "ACCANTO_TEST_BROWSER_ORIGIN": origin,
         "YNAB_API_URL": f"http://127.0.0.1:{ynab_port}/v1",
+        "OPENROUTER_API_URL": f"http://127.0.0.1:{openrouter_port}/api/v1",
         "SOURCE_SECRET_KEY": Fernet.generate_key().decode(),
         "AGENT_MODEL": "stub",
         "JOB_RECONCILER_INTERVAL": "0.2",
@@ -195,6 +198,7 @@ def test_agent_journey(tmp_path):
             ["-m", "uvicorn", "tests.oidc_fixture:app", "--port", str(issuer_port)],
             ["-m", "tests.fakes.ynab_server", "--seed", "7", "--port", str(ynab_port)],
             ["-m", "uvicorn", "accanto.app:app", "--port", str(app_port)],
+            ["-m", "tests.fakes.openrouter_server", "--port", str(openrouter_port)],
         ):
             served = ["--host", "127.0.0.1", "--no-access-log"]
             argv: list[str] = [
@@ -215,6 +219,7 @@ def test_agent_journey(tmp_path):
         # Unauthenticated, the fake answers 401: any HTTP answer means it is up.
         wait_ready(f"http://127.0.0.1:{ynab_port}/fake/ready", processes[1])
         wait_ready(origin + "/readyz", processes[2])
+        wait_ready(f"http://127.0.0.1:{openrouter_port}/fake/ready", processes[3])
         browser("set", "viewport", "1440", "900")
         recording = os.environ.get("ACCANTO_E2E_RECORDING")
         if recording:
@@ -248,6 +253,21 @@ def test_agent_journey(tmp_path):
         button("Save token")
         until("/token saved/.test(document.querySelector('#main').textContent)")
         assert FAKE_TOKEN not in browser("get", "html", "body")
+
+        # The owner's own OpenRouter key (TDD 24): checked, saved once, shown
+        # only by its last four characters, with its spend from OpenRouter.
+        model_key = synthetic_key("e2e-owner-9c4d")
+        until("/No key yet/.test(document.querySelector('#main').textContent)")
+        browser("find", "label", "OpenRouter key", "fill", model_key)
+        button("Save key")
+        until(
+            "/OpenRouter key ending 9c4d/"
+            ".test(document.querySelector('#main').textContent)"
+        )
+        until(
+            "/\\$1\\.25/.test(document.querySelector('.model-key-spend')?.textContent)"
+        )
+        assert model_key not in browser("get", "html", "body")
 
         # Connect the synthetic plan from the inbox; choosing accounts syncs.
         button("Open Transactions inbox")

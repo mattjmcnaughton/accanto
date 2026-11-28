@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -90,4 +91,30 @@ messages = table(
     UniqueConstraint("conversation_id", "position"),
     CheckConstraint("role IN ('owner', 'agent')"),
     CheckConstraint("image_count BETWEEN 0 AND 4"),
+)
+
+# One OpenRouter key per User for their messages to the built-in agent (TDD 24):
+# their own, or one the operator provisioned with a spend limit. Fernet only.
+model_keys = table(
+    "agent_model_key",
+    Column("user_id", ForeignKey("app_user.id"), nullable=False, unique=True),
+    Column("source", String(12), nullable=False),
+    Column("ciphertext", Text, nullable=False),
+    Column("hint", String(4), nullable=False),
+    Column("openrouter_hash", String(128)),
+    Column("limit_usd", Numeric(10, 2)),
+    Column("limit_reset", String(10)),
+    Column(
+        "created_at", DateTime(timezone=True), server_default=func.now(), nullable=False
+    ),
+    CheckConstraint(
+        "(source = 'own' AND openrouter_hash IS NULL AND limit_usd IS NULL) OR "
+        "(source = 'provisioned' AND openrouter_hash IS NOT NULL "
+        "AND limit_usd >= 0)",
+        name="agent_model_key_source_check",
+    ),
+    CheckConstraint(
+        "limit_reset IS NULL OR limit_reset IN ('daily', 'weekly', 'monthly')",
+        name="agent_model_key_reset_check",
+    ),
 )
