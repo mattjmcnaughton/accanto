@@ -65,10 +65,7 @@ export function ModelKey(p: {
   }
 
   return (
-    <section aria-labelledby="model-key-heading">
-      <h2 className="h2" id="model-key-heading">
-        Agent model key
-      </h2>
+    <div className="agent-key">
       {"error" in state && (
         <div className="banner bad" role="alert">
           <span>Could not load your model key. {state.error.message}</span>
@@ -88,7 +85,9 @@ export function ModelKey(p: {
           <fieldset className="set-fields" disabled={p.disabled || busy}>
             <div className="setting">
               <div>
-                <span id="model-key-status">Who pays for your messages to Vicino</span>
+                <h3 className="skill-h" id="model-key-heading">
+                  Model key
+                </h3>
                 <small>
                   {current.source === "own" && <>Your OpenRouter key ending {current.hint}.</>}
                   {current.source === "provisioned" && (
@@ -173,7 +172,7 @@ export function ModelKey(p: {
           </fieldset>
         </form>
       )}
-    </section>
+    </div>
   );
 }
 

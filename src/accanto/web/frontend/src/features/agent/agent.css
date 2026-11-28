@@ -737,6 +737,8 @@
 .skill-fields .input {
   width: 100%;
 }
-.agent-section > .card + .card {
+/* The Agent section's cards: settings, model key, skills. */
+.agent-section > .card + *,
+.agent-section > .agent-key + * {
   margin-top: 12px;
 }

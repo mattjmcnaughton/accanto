@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   AGENT_MODES,
   type AgentMode,
@@ -31,7 +31,7 @@ export function Disclosure({ id, settings }: { id: string; settings: Settings })
  * Opt-in, Agent mode and AGENT.md for one Entity. Only a browser session can change these;
  * the agent and MCP clients cannot reach them (PRD AG-05, AG-07).
  */
-export function AgentSettings(p: ScreenProps) {
+export function AgentSettings({ children, ...p }: ScreenProps & { children?: ReactNode }) {
   const path = agent.settingsPath(p.entity.id);
   const [attempt, setAttempt] = useState(0);
   const [form, setForm] = useState<Settings | null>(null);
@@ -168,6 +168,7 @@ export function AgentSettings(p: ScreenProps) {
           </fieldset>
         </form>
       )}
+      {children}
       <AgentSkills {...p} />
     </section>
   );

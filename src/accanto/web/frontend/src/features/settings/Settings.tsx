@@ -221,8 +221,9 @@ export function Settings(p: SettingsProps) {
       )}
       <EntityMembers entityId={p.entity.id} credentials={p.credentials} disabled={p.busy} />
       <Notifications {...p} />
-      <AgentSettings {...p} />
-      <ModelKey credentials={p.credentials} disabled={p.busy} />
+      <AgentSettings {...p}>
+        <ModelKey credentials={p.credentials} disabled={p.busy} />
+      </AgentSettings>
       {p.entity.role === "member" ? (
         <section aria-labelledby="provider-member-heading">
           <h2 className="h2" id="provider-member-heading">

@@ -414,3 +414,23 @@ it("deletes the Entity only once its owner types its exact name, then starts aga
   expect(deletes).toEqual([{ path: "/api/entities/entity", body: { confirm_name: "Synthetic" } }]);
   vi.unstubAllGlobals();
 });
+it("keeps everything about Vicino in one Agent section: settings, model key, then skills", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
+    const url = String(path);
+    if (url.endsWith("/agent/settings"))
+      return json({ enabled: true, mode: "ask_first", instructions: "", revision: 1 });
+    if (url.endsWith("/agent/skills")) return json([]);
+    if (url.endsWith("/api/agent-key"))
+      return json({ source: "own", hint: "7f3a", limit_usd: null, limit_reset: null });
+    if (url.endsWith("/keys")) return json([]);
+    return json({ ...entity, revision: 1 });
+  });
+  render(<Settings {...props()} />);
+  const agent = await screen.findByRole("region", { name: "Agent" });
+  await within(agent).findByText(/Your OpenRouter key ending 7f3a/);
+  const order = ["Use Vicino for this Entity", "Model key", "Skills"].map((text) =>
+    within(agent).getByText(text),
+  );
+  for (let i = 1; i < order.length; i++)
+    expect(order[i - 1].compareDocumentPosition(order[i])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
