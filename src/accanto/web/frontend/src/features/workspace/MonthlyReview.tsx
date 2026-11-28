@@ -55,9 +55,13 @@ export function MonthlyReview(p: ScreenProps & { month?: string; go?: (to: Scree
   const entryDirty = useRef(false);
   const editedRef = useRef(false);
   editedRef.current = edited;
-  // Follow the previous month's Plan to its latest saved version.
+  // Follow the previous month's Plan to its latest saved version; else take the only one.
   useEffect(() => {
-    if (previous.kind !== "ready") return setChoice("");
+    if (previous.kind !== "ready") {
+      const saved = plans.kind === "ready" ? plans.data.flatMap((plan) => plan.revisions) : [];
+      const only = saved.filter((r) => r.saved);
+      return setChoice(only.length === 1 ? only[0].uuid : "");
+    }
     const uuid = previous.data.version.uuid;
     setChoice(plans.kind === "ready" ? (latestSaved(plans.data, uuid)?.uuid ?? uuid) : uuid);
   }, [previous, plans]);
@@ -314,7 +318,9 @@ export function MonthlyReview(p: ScreenProps & { month?: string; go?: (to: Scree
               <small id="review-start-hint" className="note">
                 {previous.kind === "ready"
                   ? `Preselected from ${previousName}'s Review.`
-                  : `${previousName} has no Review.`}
+                  : versions.length === 1
+                    ? "Your only saved version."
+                    : `${previousName} has no Review.`}
               </small>
               <div>
                 <button type="submit" className="btn pri" disabled={!choice}>
