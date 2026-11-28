@@ -38,8 +38,11 @@ export const NOUNS: Record<CreatableKind, string> = {
 
 export type CreateRequest =
   | { kind: "tag" | "spending_subcategory" | "investment" | "giving_recipient"; name: string }
-  /** An ongoing goal with no target: the target, if any, is set later in Savings. */
-  | { kind: "saving_goal"; name: string; account: SavingsAccount }
+  /**
+   * An ongoing goal with no target: the target, if any, is set later in Savings. A new account,
+   * named only, is opened today with nothing in it and the goal inside it.
+   */
+  | { kind: "saving_goal"; name: string; account: SavingsAccount | { name: string } }
   /** A new line in this Plan's draft, sent with the draft's revision. */
   | {
       kind: "fixed_cost";
@@ -65,6 +68,13 @@ export function createSpec(entityId: UUID, request: CreateRequest): WriteSpec<un
     case "giving_recipient":
       return destinations.create(entityId, "giving", { name, target: null });
     case "saving_goal":
+      if (!("uuid" in request.account))
+        return savings.create(entityId, {
+          name: cleanName(request.account.name),
+          opening_date: new Date().toLocaleDateString("en-CA"),
+          opening_amount: "0.00",
+          goals: [{ name, kind: "ongoing", target: null, opening_amount: "0.00" }],
+        });
       return savings.addGoal(entityId, request.account.uuid, {
         name,
         kind: "ongoing",
@@ -99,7 +109,9 @@ export function createSpec(entityId: UUID, request: CreateRequest): WriteSpec<un
 /** The new record's id in the create command's response. */
 export function createdId(request: CreateRequest, data: unknown): UUID | null {
   if (request.kind === "saving_goal") {
-    const before = new Set(request.account.goals.map((goal) => goal.uuid));
+    const before = new Set(
+      "goals" in request.account ? request.account.goals.map((goal) => goal.uuid) : [],
+    );
     return (
       (data as SavingsAccount).goals.find(
         (goal) => !before.has(goal.uuid) && sameName(goal.name, request.name),

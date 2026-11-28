@@ -142,39 +142,50 @@ export function NewGoal({
 }) {
   const open = accounts.filter((account) => account.active);
   const [accountId, setAccountId] = useState(open[0]?.uuid ?? "");
-  const account = open.find((x) => x.uuid === accountId);
+  const [newAccount, setNewAccount] = useState("");
+  const account = open.length
+    ? open.find((x) => x.uuid === accountId)
+    : newAccount.trim()
+      ? { name: newAccount }
+      : undefined;
   const submit = () => account && onCreate({ kind: "saving_goal", name, account });
   return (
     <fieldset className="create-form" aria-label={`New saving goal ${name}`}>
       <b>New saving goal “{name}”</b>
       {open.length ? (
-        <>
-          <label className="field">
-            <span>Savings account</span>
-            <select
-              // biome-ignore lint/a11y/noAutofocus: The form opens to ask for the account.
-              autoFocus
-              value={accountId}
-              onKeyDown={keys(submit, onCancel)}
-              onChange={(e) => setAccountId(e.target.value)}
-            >
-              {open.map((x) => (
-                <option key={x.uuid} value={x.uuid}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </>
+        <label className="field">
+          <span>Savings account</span>
+          <select
+            // biome-ignore lint/a11y/noAutofocus: The form opens to ask for the account.
+            autoFocus
+            value={accountId}
+            onKeyDown={keys(submit, onCancel)}
+            onChange={(e) => setAccountId(e.target.value)}
+          >
+            {open.map((x) => (
+              <option key={x.uuid} value={x.uuid}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
       ) : (
-        <p className="note">Open a savings account in Savings first.</p>
+        <label className="field">
+          <span>New savings account</span>
+          <input
+            // biome-ignore lint/a11y/noAutofocus: The form opens to ask for the account.
+            autoFocus
+            value={newAccount}
+            placeholder="e.g. High-yield savings"
+            onKeyDown={keys(submit, onCancel)}
+            onChange={(e) => setNewAccount(e.target.value)}
+          />
+        </label>
       )}
       <div className="create-form-actions">
-        {open.length > 0 && (
-          <button type="button" className="btn pri" disabled={busy} onClick={submit}>
-            Create goal
-          </button>
-        )}
+        <button type="button" className="btn pri" disabled={busy || !account} onClick={submit}>
+          Create goal
+        </button>
         <button type="button" className="btn" onClick={onCancel}>
           Cancel
         </button>

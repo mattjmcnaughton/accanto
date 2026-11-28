@@ -535,7 +535,13 @@ export function PlanWorksheet({
       return;
     }
     if (!valid) {
-      setNotice("Correct the highlighted inputs before saving.");
+      // Point at the line to fix: a nameless line shows nothing to highlight in the grid.
+      const bad = lines.find((l) => !l.name.trim() || cents(l.amount) === null);
+      if (!validName || !bad) setNotice("Name the Plan before saving.");
+      else {
+        setNotice(bad.name.trim() ? "Fix this amount before saving." : "Name or remove this line.");
+        openDetails(bad.id);
+      }
       return;
     }
     onSave(draftName.trim(), lines, draftEstimates);
@@ -1162,7 +1168,7 @@ export function PlanWorksheet({
                                 <button
                                   type="button"
                                   tabIndex={-1}
-                                  aria-label={`Details for ${row.line?.name}`}
+                                  aria-label={`Details for ${row.line?.name.trim() || "new line"}`}
                                   title="Details"
                                   className="icon-btn"
                                   onClick={() => {
