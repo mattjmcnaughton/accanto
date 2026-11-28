@@ -572,7 +572,7 @@ outcome; only who may call them widens.
 | FIRE annual spending, withdrawal percent, inflation and Fixed costs held level ([TDD 17](17-inflation.md)) | Projections | Safe | REST `PUT /fire-assumptions`; `save_fire_assumptions` |
 | Today | Derived from the time zone | Read only | `get_settings`, `get_context` |
 | AGENT.md | Settings, Assistant | Agent-proposed only (TDD 10) | Read; `propose_agent_instructions` always pends |
-| Skills | Settings, Agent | Safe (TDD 26): instructions that cannot widen the mode | REST `/agent/skills`; `save_skill`, `delete_skill` |
+| Skills | Settings, Agent | Safe (TDD 26): instructions that cannot widen the mode | REST `/agent/skills`; `save_skill`, `delete_skill` always pend |
 | Agent mode | Settings, Assistant | Sensitive: an agent never raises its own permissions | Refused |
 | Assistant enablement | Settings, Assistant | Sensitive: consents to sending data to the model provider | Refused |
 | YNAB token | Settings, Transaction provider | Sensitive: credential | Refused; never returned |

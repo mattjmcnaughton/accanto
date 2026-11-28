@@ -1153,9 +1153,9 @@ The catalog (built-in agent and MCP) has two reads and two writes:
 - `save_skill` (`{id?, name?, description?, instructions?, enabled?, expected_revision?}`): without `id`, creates a skill and needs name, description and instructions (on unless `enabled` is false); with `id` and `expected_revision`, changes it, and fields left out keep their values. Otherwise `invalid_record`.
 - `delete_skill` (`{id, expected_revision}`).
 
-The writes follow the Agent mode: Read only refuses them (`read_only`), Ask first
-drafts a Pending change the owner applies, Apply directly saves at once, audited
-as `mcp` or `agent`. A skill cannot widen the catalog, Agent mode or Entity, and
+The writes are always Pending changes the owner applies in Accanto, in Ask first
+and Apply directly alike (like `propose_agent_instructions`); Read only refuses
+them (`read_only`). An applied change is audited as `agent`. A skill cannot widen the catalog, Agent mode or Entity, and
 its text stays fenced in the agent's prompt.
 
 | Method | Suffix | Body / result |
