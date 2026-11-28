@@ -66,8 +66,8 @@ RULES = [
     "The Agent mode decides what writes do: read_only rejects every write "
     "(including sync and proposals); ask_first makes each write a pending "
     "change the owner applies in Accanto; apply_directly records it. Deleting "
-    "a savings movement, a balance observation or a tag is always a pending "
-    "change.",
+    "a savings movement, a balance observation or a tag, and saving or "
+    "deleting a skill, is always a pending change.",
 ]
 
 
@@ -1869,14 +1869,15 @@ CATALOG: tuple[CatalogTool, ...] = (
     _write(
         "save_skill",
         "Create a skill when the owner asks, or change or turn one on or off "
-        "given its id and revision from list_skills. Follows the Agent mode. A "
-        "skill cannot change tools, the Agent mode, approvals or the Entity.",
+        "given its id and revision from list_skills. Always a pending change "
+        "the owner applies. A skill cannot change tools, the Agent mode, "
+        "approvals or the Entity.",
         t.SaveSkill,
         build_skill,
     ),
     _write(
         "delete_skill",
-        "Delete a skill when the owner asks. Follows the Agent mode.",
+        "Delete a skill when the owner asks. Always a pending change.",
         t.DeleteSkill,
         build_delete_skill,
         "delete",

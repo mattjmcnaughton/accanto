@@ -44,8 +44,8 @@ export function AgentSkills(p: ScreenProps & { credentials: Credentials; vicino:
             Vicino loads a skill when your request matches it.
             <Tip label="About skills">
               Skills are instructions, like a step-by-step month-end close. They cannot change what
-              Vicino may do or the Agent mode. Vicino and MCP clients can read them, and change them
-              as the Agent mode allows.
+              Vicino may do or the Agent mode. Vicino and MCP clients can read them; a change they
+              make waits for you to apply it.
             </Tip>
           </small>
         </div>

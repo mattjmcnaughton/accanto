@@ -110,7 +110,8 @@ Included:
 - Entity settings (2026-11-27): read; edit name, time zone, default expected
   return and FIRE assumptions. They follow the agent mode like any write.
 - Skills (2026-11-28, [TDD 26](../tdds/26-agent-skills.md)): read; create,
-  edit, turn on or off, delete. They follow the agent mode like any write.
+  edit, turn on or off, delete. Agent writes are always pending changes the
+  owner applies; read only refuses them.
 
 Excluded from every agent surface:
 

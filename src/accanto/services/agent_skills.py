@@ -2,9 +2,10 @@
 
 Any caller with Entity access reads and changes them: a browser session or API
 key directly over REST, and agents (Vicino, MCP clients) through the catalog
-tools save_skill and delete_skill, which follow the Agent mode like every agent
-write. A skill is text the model treats like AGENT.md, fenced in its block: it
-can shape how an agent works, never what the Agent mode lets it do.
+tools save_skill and delete_skill, which always draft a Pending change the owner
+applies (Read only refuses them). A skill is text the model treats like
+AGENT.md, fenced in its block: it can shape how an agent works, never what the
+Agent mode lets it do.
 """
 
 import re

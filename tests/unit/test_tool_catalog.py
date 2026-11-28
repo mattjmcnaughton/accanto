@@ -165,7 +165,10 @@ def test_only_gated_writes_build_pending_changes():
         "delete_tag",
     } == IRREVERSIBLE
     assert all(TOOLS[name].kind == "delete" for name in IRREVERSIBLE)
-    assert IRREVERSIBLE | {"propose_agent_instructions"} == ALWAYS_PENDS
+    assert (
+        IRREVERSIBLE | {"propose_agent_instructions", "save_skill", "delete_skill"}
+        == ALWAYS_PENDS
+    )
 
 
 def test_free_text_is_marked_untrusted_and_round_trips():

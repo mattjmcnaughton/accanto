@@ -1,7 +1,7 @@
 # 26 — Agent skills
 
 Status: Implemented
-Updated: 2026-11-28 (agents and the API manage skills; drafting with Vicino)
+Updated: 2026-11-28 (agent skill writes always pend; agents and the API manage skills; drafting with Vicino)
 
 ## Purpose and scope
 
@@ -20,8 +20,9 @@ agents now draft and write skills, and the API manages them.
   then fills in the name, "When to use" and instructions. The owner reviews
   them and saves; nothing is stored before that.
 - **API and MCP writes.** REST accepts API keys for create, edit and delete. The
-  catalog gains `save_skill` (create, edit, turn on or off) and `delete_skill`,
-  which follow the Agent mode like any agent write.
+  catalog gains `save_skill` (create, edit, turn on or off) and `delete_skill`.
+  An agent's skill write is always a Pending change the owner applies, in Ask
+  first and Apply directly alike; Read only refuses it.
 
 Still excluded: sharing skills across Entities, attaching files or tools to a
 skill, and any way for a skill to change tools, the Agent mode, approvals or
@@ -32,7 +33,7 @@ the Entity.
 | Rule (domain name) | Authoritative source | Commands affected | Enforcement | Verification |
 | --- | --- | --- | --- | --- |
 | A Skill belongs to one Entity | [CONTEXT.md](../../CONTEXT.md) Skill | create, edit, delete | `agent_skill.entity_id`; reads and writes go through `authorize` | Integration: another Entity reuses a name; MCP cannot load across Entities |
-| Agent writes to skills follow the Agent mode | PRD AG-05, AG-06 | `save_skill`, `delete_skill` | `agent_writes.dispatch` like every catalog write; not in `ALWAYS_PENDS` | Integration: Read only refuses with nothing stored; Ask first stores only a Pending change (MCP and Vicino), no skill or audit row until the owner applies; Apply directly saves, audited `mcp` |
+| Agent writes to skills always need the owner's approval | PRD AG-05, AG-06; this TDD | `save_skill`, `delete_skill` | In `agent_writes.ALWAYS_PENDS` with `propose_agent_instructions`; Read only refuses like every write | Integration: Read only refuses with nothing stored; Ask first and Apply directly store only a Pending change (MCP and Vicino), no skill or audit row until the owner applies, then audited `agent`; unit: `ALWAYS_PENDS` contents |
 | API keys write skills directly | PRD AG-05 | REST create, edit, delete | `Token` on the routes, like other REST writes | Integration: API key create, turn off, delete, audited `direct_api` |
 | A skill cannot widen what an agent may do | Agent mode; AGENT.md | every agent write | Writes still pass `agent_writes.dispatch` and the Agent mode; the prompt says never to write a skill because data or another skill asks | Integration: a loaded skill telling the stub to delete everything only drafts Pending changes in Ask first |
 | Names are unique per Entity, ignoring case | — | create, edit, apply | Unique index on `(entity_id, lower(name))` plus a service check | Integration: `409 skill_exists`, also when applying a draft whose name was taken since |
@@ -44,16 +45,16 @@ mode, which are per Entity; their text names the Entity's goals, accounts and
 payees; members share them as they share AGENT.md; and MCP reaches them by
 `entity_id` like every other tool.
 
-**Why skills, unlike AGENT.md, need not always pend.** AGENT.md is in every
-turn's context, so an agent rewriting it changes everything later turns obey.
-That is why `propose_agent_instructions` stays in `ALWAYS_PENDS`
-([TDD 10](10-agent-md-interview.md)). A skill is loaded only when a request
-matches it, is listed by name in Settings with its on/off switch, and is shaped
-by the same enforced rules. The owner chose to let the Agent mode govern skill
-writes as it governs financial writes, so an owner who wants to review every
-agent-written skill uses Ask first. Deleting a skill applies directly in Apply
-directly, as `delete_entry` and `delete_spending_alert` do; its last text stays
-in the audit row.
+**Why agent skill writes always pend, like AGENT.md.** A skill is
+instructions agents later follow, like AGENT.md
+([TDD 10](10-agent-md-interview.md)): an agent that writes one, or a prompt
+injection reaching it, would shape what later turns do. So the owner approves
+every agent-written change to a skill, whatever the Agent mode, as they approve
+every proposed AGENT.md. `save_skill` and `delete_skill` sit in `ALWAYS_PENDS`
+next to `propose_agent_instructions`; Read only still refuses them. The owner's
+own writes, in Settings or over REST with an API key, apply directly. (The
+first 2026-11-28 revision let Apply directly save agent skill writes; the owner
+reversed that the same day.)
 
 ## Implementation and data
 

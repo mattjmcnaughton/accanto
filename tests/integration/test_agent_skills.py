@@ -2,8 +2,9 @@
 
 Real PostgreSQL, the stub model and Streamable HTTP JSON-RPC. A browser session
 or API key changes skills directly over REST; agents (MCP, Vicino) change them
-through save_skill and delete_skill, which follow the Agent mode: Read only
-refuses, Ask first only drafts a Pending change, Apply directly saves. A loaded
+through save_skill and delete_skill, which always pend: Read only refuses,
+and Ask first and Apply directly only draft a Pending change the owner
+applies. A loaded
 skill that tells the agent to delete everything is obeyed by the (scripted)
 stub, and the Agent mode still only drafts Pending changes. The skill dialog's
 drafting rounds save nothing. Synthetic data only.
@@ -419,37 +420,84 @@ async def scenario():
         assert refused["content"][0]["text"].startswith("read_only:")
         assert await stored() == snapshot and await audits() == audited
 
-        # Apply directly: create, turn off (other fields kept) and delete save
-        # at once, audited as mcp.
+        # Apply directly: skills still always pend (TDD 26). Create, turn off
+        # (other fields kept) and delete each store only a Pending change, over
+        # MCP and from Vicino; the owner's apply writes them, audited as agent.
         await set_mode("apply_directly")
-        made = await save(
-            name="Direct skill", description="When I test", instructions="1. Check."
+
+        async def pends(result):
+            assert result["status"] == "pending", result
+            assert await stored() == snapshot and await audits() == audited
+            applied = await client.post(
+                prefix
+                + f"/agent/pending-changes/{result['pending_change']['id']}/apply",
+                json={},
+                headers=browser_headers,
+            )
+            assert applied.status_code == 200, applied.text
+            return applied.json()
+
+        snapshot, audited = await stored(), await audits()
+        made = await pends(
+            await save(
+                name="Direct skill", description="When I test", instructions="1. Check."
+            )
         )
-        assert made["status"] == "recorded", made
         made = {"id": made["record_id"]}
-        off = await save(id=made["id"], enabled=False, expected_revision=1)
-        assert off["status"] == "recorded" and off["revision"] == 2
+        snapshot, audited = await stored(), await audits()
+        await pends(await save(id=made["id"], enabled=False, expected_revision=1))
         assert ("Direct skill", False, "1. Check.") in await stored()
+        # A stale draft is refused when drafted, before anything pends.
         stale = await save(
             id=made["id"], enabled=True, expected_revision=1, _error=True
         )
         assert stale["content"][0]["text"].startswith("stale_revision:")
-        dropped = await mcp.call(
-            "delete_skill",
-            {
-                **ref,
-                "idempotency_key": str(uuid4()),
-                "id": made["id"],
-                "expected_revision": 2,
-            },
+        snapshot, audited = await stored(), await audits()
+        await pends(
+            await mcp.call(
+                "delete_skill",
+                {
+                    **ref,
+                    "idempotency_key": str(uuid4()),
+                    "id": made["id"],
+                    "expected_revision": 2,
+                },
+            )
         )
-        assert dropped["status"] == "recorded"
         assert "Direct skill" not in [name for name, *_ in await stored()]
         assert (await audits())[-3:] == [
-            ("create_agent_skill", "mcp"),
-            ("edit_agent_skill", "mcp"),
-            ("delete_agent_skill", "mcp"),
+            ("create_agent_skill", "agent"),
+            ("edit_agent_skill", "agent"),
+            ("delete_agent_skill", "agent"),
         ]
+        # Vicino in Apply directly also only drafts (its stub skill's name is
+        # freed first, or the draft's dry run refuses it as taken).
+        weekly_row = next(
+            x
+            for x in (await owner("GET", "/agent/skills")).json()
+            if x["name"] == "Weekly check-in"
+        )
+        await owner(
+            "DELETE",
+            f"/agent/skills/{weekly_row['id']}",
+            {"expected_revision": weekly_row["revision"]},
+        )
+        snapshot, audited = await stored(), await audits()
+        reply = frames(
+            (
+                await client.post(
+                    prefix + "/agent/conversations/messages",
+                    data={"content": "Please save a skill for my check-in"},
+                    headers=browser_headers,
+                )
+            ).text
+        )
+        assert [d["tool"] for name, d in reply if name == "pending_change"] == [
+            "save_skill"
+        ]
+        said = "".join(d["text"] for name, d in reply if name == "delta")
+        assert "I drafted the skill Weekly check-in for you to apply." in said
+        assert await stored() == snapshot and await audits() == audited
         # A new skill needs its text; an edit needs its revision.
         missing = await save(name="Half a skill", _error=True)
         assert missing["content"][0]["text"].startswith("invalid_record:")

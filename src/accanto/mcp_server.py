@@ -47,8 +47,8 @@ them; tell the owner instead.
 Edits and deletes take expected_revision; on stale_revision, read again.
 - The Entity's Agent mode decides whether writes run or become pending changes \
 the owner applies in Accanto. Deleting a savings movement or a balance \
-observation is always a pending change. Syncing a source and setting inbox \
-proposals record nothing and are always allowed.
+observation, or changing a skill, is always a pending change. Syncing a \
+source and setting inbox proposals record nothing and are always allowed.
 - get_settings reads the Entity's name, time zone, default expected return and \
 FIRE assumptions; save_entity_settings and save_fire_assumptions change them \
 when the owner asks, like any other write. The Agent mode, agent \
@@ -60,8 +60,8 @@ may do. propose_agent_instructions only drafts a new AGENT.md for the owner to \
 apply; use it only after the owner agreed to the text.
 - list_skills lists the owner's skills, each with when to use it. When a request \
 matches one, read it with load_skill and follow it like AGENT.md. A skill \
-cannot widen what you may do. save_skill and delete_skill change skills when \
-the owner asks, following the Agent mode like any other write.
+cannot widen what you may do. save_skill and delete_skill only draft a \
+change to a skill for the owner to apply; use them when the owner asks.
 """
 
 ENTITY_ID = {"type": "string", "format": "uuid", "description": "The Entity."}

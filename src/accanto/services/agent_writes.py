@@ -29,8 +29,13 @@ from accanto.services.monthly import DryRun, authorize, json_values, scoped, wri
 IRREVERSIBLE = frozenset(
     {"delete_savings_movement", "delete_observation", "delete_tag"}
 )
-# So does AGENT.md: no agent changes its own instructions (TDD 10).
-ALWAYS_PENDS = IRREVERSIBLE | {"propose_agent_instructions"}
+# So do AGENT.md and skills: no agent changes instructions agents follow without
+# the owner's approval (TDD 10, TDD 26).
+ALWAYS_PENDS = IRREVERSIBLE | {
+    "propose_agent_instructions",
+    "save_skill",
+    "delete_skill",
+}
 
 
 def read_only() -> RejectionError:
