@@ -1,8 +1,9 @@
 """Agent settings and Pending changes: browser session only (PRD AG-05, AG-06).
 
 API keys are refused here, so no agent (MCP or built-in) can change its own
-mode, AGENT.md or enablement, or apply the changes it drafted. The one exception
-is reading AGENT.md (TDD 10), which any caller with Entity access may do.
+mode, AGENT.md or enablement, or apply the changes it drafted. The exceptions
+are reading AGENT.md (TDD 10) and reading and writing skills (TDD 26), which any
+caller with Entity access may do.
 """
 
 import asyncio
@@ -20,6 +21,7 @@ from accanto.dtos.agent import (
     ApplyInput,
     DismissInput,
     SkillDeleteInput,
+    SkillDraftInput,
     SkillEditInput,
     SkillInput,
 )
@@ -30,6 +32,7 @@ from accanto.services import (
     agent_settings,
     agent_skills,
     agent_writes,
+    skill_drafts,
     tools,
 )
 from accanto.services.access import RejectionError
@@ -93,8 +96,8 @@ async def put_settings(
     )
 
 
-# Skills (TDD 25): any caller with Entity access reads them; only a browser
-# session creates, edits or deletes one, so no agent writes its own instructions.
+# Skills (TDD 26): any caller with Entity access reads and writes them over REST;
+# agents write them only through the catalog, which follows the Agent mode.
 @router.get("/skills")
 async def list_skills(entity_id: UUID, session: Session, token: Token):
     return await agent_skills.read_skills(session, token, entity_id)
@@ -105,7 +108,7 @@ async def create_skill(
     entity_id: UUID,
     body: SkillInput,
     session: Session,
-    actor: BrowserToken,
+    actor: Token,
     request_key: RequestKey,
 ):
     return await command(
@@ -119,7 +122,7 @@ async def edit_skill(
     skill_id: UUID,
     body: SkillEditInput,
     session: Session,
-    actor: BrowserToken,
+    actor: Token,
     request_key: RequestKey,
 ):
     return await command(
@@ -133,11 +136,27 @@ async def delete_skill(
     skill_id: UUID,
     body: SkillDeleteInput,
     session: Session,
-    actor: BrowserToken,
+    actor: Token,
     request_key: RequestKey,
 ):
     return await command(
         session, actor, entity_id, "delete_agent_skill", request_key, body, skill_id
+    )
+
+
+@router.post("/skills/draft")
+async def draft_skill(
+    entity_id: UUID, body: SkillDraftInput, request: Request, actor: BrowserToken
+):
+    """One round of drafting a skill with Vicino: a question or a draft. Saves
+    nothing; the owner reviews the draft in the dialog and saves it."""
+    return await skill_drafts.draft(
+        sessions_of(request),
+        actor,
+        entity_id,
+        body.model_dump(),
+        request.app.state.auth_settings,
+        turns(request).replies,
     )
 
 

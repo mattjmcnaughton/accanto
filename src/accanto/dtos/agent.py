@@ -54,3 +54,25 @@ class SkillEditInput(SkillInput):
 
 class SkillDeleteInput(Input):
     expected_revision: int = Field(ge=1)
+
+
+class SkillDraftFields(Input):
+    """What the skill dialog holds now; any field may still be empty."""
+
+    name: str = Field(default="", max_length=60)
+    description: str = Field(default="", max_length=300)
+    instructions: str = Field(default="", max_length=20_000)
+
+
+class SkillDraftAnswer(Input):
+    question: str = Field(max_length=300)
+    # Empty when the owner skipped the question.
+    answer: str = Field(default="", max_length=1000)
+
+
+class SkillDraftInput(Input):
+    request: str = Field(min_length=1, max_length=2000)
+    current: SkillDraftFields | None = None
+    answers: list[SkillDraftAnswer] = Field(default_factory=list, max_length=3)
+    # The owner asked for the draft without more questions.
+    draft_now: bool = False

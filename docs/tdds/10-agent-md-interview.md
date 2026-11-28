@@ -41,7 +41,7 @@ conversation.
 | No agent changes its own instructions | PRD AG-05, AG-08 | `propose_agent_instructions` | In `agent_writes.ALWAYS_PENDS`: pends in Ask first and Apply directly, for MCP and the sidebar; Read only refuses it like every write | Integration: Apply directly, MCP and sidebar drafts pend, no audit row until applied; Read only refuses every write tool |
 | Applying changes AGENT.md only | This TDD | Apply | `edit_agent_instructions` keeps `enabled` and `mode` from the current row | Integration: mode stays `record`, enabled stays true |
 | An update never silently overwrites newer text | Constitution §7 | Draft, apply | `expected_revision` checked in the draft's dry run and again under the Entity lock at apply | Integration: older draft applies as `stale_revision`; new draft on old revision rejected |
-| Agents never reach enablement or mode | PRD AG-05 | Catalog | No tool input has `enabled`/`mode`; only `propose_agent_instructions` has `instructions` | Unit: catalog schema check |
+| Agents never reach enablement or mode | PRD AG-05 | Catalog | No tool input has `mode`; only `save_skill` has `enabled` (a skill's own, [TDD 26](26-agent-skills.md)); only `propose_agent_instructions` and `save_skill` have `instructions` | Unit: catalog schema check |
 | AGENT.md text cannot escape its prompt block | TDD 03 trusted content | Every turn | Any spelling of the `agent_md` tag is replaced with `[redacted]` | Unit: forged closing tag |
 
 **MCP may read AGENT.md and may draft a new one, never write it.** Reading

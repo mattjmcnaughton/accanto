@@ -581,6 +581,29 @@ async def drive(origin, secrets, suffix):
             },
         )
         assert spending in saved
+        # Skills (TDD 26): an MCP client writes one (a Pending change in Ask
+        # first) and the skill dialog drafts one with Vicino; their text and
+        # the owner's request reach the database and the model, never telemetry.
+        skill_text = f"synthetic-canary-skill-{suffix} check Example Grocer."
+        skill_ask = f"synthetic-canary-skill-request-{suffix} weekly close"
+        private += [skill_text, skill_ask]
+        drafted = await mcp_call(
+            "save_skill",
+            {
+                "idempotency_key": str(uuid4()),
+                "name": "Canary skill",
+                "description": "When I ask for the canary",
+                "instructions": skill_text,
+            },
+        )
+        assert '"pending"' in drafted
+        skill_draft = await client.post(
+            prefix + "/agent/skills/draft",
+            json={"request": skill_ask, "answers": [], "draft_now": True},
+            headers=browser,
+        )
+        assert skill_draft.status_code == 200, skill_draft.text
+        assert "draft" in skill_draft.json()
         reply = await client.post(
             prefix + "/agent/conversation/messages",
             data={"content": prompt},

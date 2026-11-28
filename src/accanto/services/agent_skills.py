@@ -1,10 +1,10 @@
 """Agent skills per Entity (TDD 26): named instructions Vicino loads when relevant.
 
-Only a browser session may create, edit or delete a skill (the router enforces
-it), so an agent cannot write instructions for itself. Any caller with Entity
-access may read them: the built-in agent and MCP clients list enabled skills and
-load one's instructions. A skill is owner-written text the model treats like
-AGENT.md: it can shape how an agent works, never what the Agent mode lets it do.
+Any caller with Entity access reads and changes them: a browser session or API
+key directly over REST, and agents (Vicino, MCP clients) through the catalog
+tools save_skill and delete_skill, which follow the Agent mode like every agent
+write. A skill is text the model treats like AGENT.md, fenced in its block: it
+can shape how an agent works, never what the Agent mode lets it do.
 """
 
 import re
@@ -87,7 +87,9 @@ async def write_agent_skill(session, entity, operation, payload, target, audit):
         await session.execute(delete(a.skills).where(a.skills.c.id == row["id"]))
         await audit(a.skills, row["uuid"], dict(row), None)
         return {"id": str(row["uuid"]), "deleted": True}
-    name = clean(payload["name"])
+    # An agent's edit may leave fields out (None); they keep their current values.
+    current = row or {}
+    name = clean(payload.get("name") or current.get("name", ""))
     if not name:
         raise RejectionError("invalid_skill", "Give the skill a name.", 422)
     taken = await session.scalar(
@@ -103,9 +105,10 @@ async def write_agent_skill(session, entity, operation, payload, target, audit):
         )
     values = {
         "name": name,
-        "description": payload["description"],
-        "instructions": payload["instructions"],
-        "enabled": payload["enabled"],
+        **{
+            field: current[field] if payload.get(field) is None else payload[field]
+            for field in ("description", "instructions", "enabled")
+        },
     }
     if row is None:
         statement = (

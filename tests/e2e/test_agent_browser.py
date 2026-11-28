@@ -637,6 +637,50 @@ def test_agent_journey(tmp_path):
         ask("Run my month-end close")
         assert "Following your skill Month-end close" in last_reply()
         assert "Sync every source" in last_reply()
+
+        # Drafting a skill with Vicino in the dialog saves nothing, so Read only
+        # allows it: a question, an answer, Draft now, then the owner saves.
+        go("Settings")
+        button("New skill")
+        until("!!document.querySelector('.skill-dlg[open]')")
+        browser("find", "label", "Ask Vicino", "fill", "Help me write a weekly review")
+        button("Ask", ".skill-dlg")
+        button("Sync, then review", ".skill-dlg")
+        until(
+            "/check before it finishes/.test(document.querySelector('.skill-dlg')"
+            ".textContent)"
+        )
+        button("Draft now", ".skill-dlg")
+        until(
+            "document.querySelector(\".skill-dlg input[maxlength='60']\").value"
+            " === 'Weekly review'"
+        )
+        assert "1. Sync, then review." in value(
+            "document.querySelector('.skill-dlg textarea').value"
+        )
+        assert "Weekly review" not in text(".skill-list")
+        button("Save skill")
+        until(
+            "/Weekly review/.test(document.querySelector('.skill-list')?.textContent)"
+        )
+
+        # Ask first: a skill Vicino writes is only a Pending change until applied.
+        choose_mode("ask_first", "Ask first")
+        button("New conversation", ".agent")
+        ask("Please save a skill for my check-in")
+        assert "I drafted the skill Weekly check-in for you to apply." in last_reply()
+        until("!!document.querySelector('.agent-msg .agent-card')")
+        assert "Add skill Weekly check-in" in text(".agent-msg .agent-card")
+        assert "Weekly check-in" not in text(".skill-list")
+        browser("find", "role", "button", "click", "--name", "Pending changes 1")
+        button("Apply", ".agent")
+        until("/No pending changes/.test(document.querySelector('.agent').textContent)")
+        browser("reload")
+        until(
+            "/Weekly check-in/.test(document.querySelector('.skill-list')"
+            "?.textContent ?? '')"
+        )
+        button("Vicino")
         go("Transactions inbox")
 
         # Full screen on a desktop lists History in a sidebar, newest first:

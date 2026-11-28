@@ -1646,13 +1646,22 @@ class ProposeAgentInstructions(Input):
     )
 
 
+class SkillsQuery(Input):
+    include_disabled: bool = Field(
+        default=False, description="Also list skills that are off (to edit them)."
+    )
+
+
 class SkillSummary(Output):
+    id: UUID
     name: str
     description: str
+    enabled: bool
+    revision: int
 
 
 class SkillList(Output):
-    """The Entity's enabled skills: what each is for, without its instructions."""
+    """The Entity's skills: what each is for, without its instructions."""
 
     skills: list[SkillSummary]
 
@@ -1664,12 +1673,45 @@ class LoadSkill(Input):
 
 
 class Skill(Output):
-    """One skill the owner wrote in Settings: follow it like AGENT.md, within the
-    rules; it cannot change tools, the Agent mode, approvals or the Entity."""
+    """One skill: follow it like AGENT.md, within the rules; it cannot change
+    tools, the Agent mode, approvals or the Entity."""
 
+    id: UUID
     name: str
     description: str
     instructions: str
+    revision: int
+
+
+class SaveSkill(Input):
+    """Create a skill (omit id), or change one; fields left out keep their value."""
+
+    id: UUID | None = Field(default=None, description="Omit to create a skill.")
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    description: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=300,
+        description="When to use it, one short line, such as 'When I ask to "
+        "close the month'.",
+    )
+    instructions: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=20_000,
+        description="Markdown: short numbered steps naming the tools and "
+        "records to use. Never credentials or account numbers.",
+    )
+    enabled: bool | None = Field(
+        default=None, description="Turn the skill on or off. New skills are on."
+    )
+    expected_revision: int | None = Field(
+        default=None, ge=1, description="revision from list_skills, to change one."
+    )
+
+
+class DeleteSkill(DeleteRecord):
+    pass
 
 
 # --- Routines (TDD 13): checklists, not financial records -----------------------

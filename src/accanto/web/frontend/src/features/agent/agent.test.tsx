@@ -586,6 +586,7 @@ it("discloses what the agent sends before the owner turns it on", async () => {
       guard={() => true}
       dirty={vi.fn()}
       save={save}
+      credentials={async () => session}
     />,
   );
   const toggle = await screen.findByLabelText("Use Vicino for this Entity");
@@ -1233,6 +1234,7 @@ it("creates, turns off and deletes a skill with the revision it read", async () 
       guard={() => true}
       dirty={vi.fn()}
       save={save}
+      credentials={async () => session}
     />,
   );
   const on = await screen.findByLabelText("Use Month-end close");
@@ -1288,4 +1290,100 @@ it("creates, turns off and deletes a skill with the revision it read", async () 
     },
     expect.any(Function),
   );
+});
+
+it("drafts a skill with Vicino: one question, then fills the fields for review", async () => {
+  const drafted = {
+    name: "Month-end close",
+    description: "When I ask to close the month",
+    instructions: "1. Sync, then review.\n2. Tell me what needs me.",
+  };
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/skills/draft")) {
+      const body = JSON.parse(String(init?.body));
+      return json(
+        body.answers.length === 0
+          ? { question: { question: "Which steps?", why: "", options: ["Sync, then review"] } }
+          : { draft: drafted },
+      );
+    }
+    if (url.endsWith("/skills")) return json([]);
+    return json({ enabled: true, mode: "ask_first", instructions: "", revision: 1 });
+  });
+  const save = vi.fn();
+  render(
+    <AgentSettings
+      entity={entity}
+      concealed={false}
+      busy={false}
+      refresh={0}
+      guard={() => true}
+      dirty={vi.fn()}
+      save={save}
+      credentials={async () => session}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "New skill" }));
+  const dialog = screen.getByRole("dialog", { name: "New skill" });
+  fireEvent.change(within(dialog).getByLabelText("Ask Vicino"), {
+    target: { value: "Help me write a month-end close skill" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Ask" }));
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Sync, then review" }));
+  await waitFor(() => expect(within(dialog).getByLabelText("Name")).toHaveValue(drafted.name));
+  expect(within(dialog).getByLabelText("When to use")).toHaveValue(drafted.description);
+  expect(within(dialog).getByLabelText("Instructions (Markdown)")).toHaveValue(
+    drafted.instructions,
+  );
+  // The second round carried the first answer; the draft is not saved until Save.
+  const rounds = fetch.mock.calls.filter(([url]) => String(url).endsWith("/skills/draft"));
+  expect(JSON.parse(String(rounds[1][1]?.body))).toEqual({
+    request: "Help me write a month-end close skill",
+    answers: [{ question: "Which steps?", answer: "Sync, then review" }],
+    draft_now: false,
+  });
+  expect(new Headers(rounds[0][1]?.headers).get("X-CSRF-Token")).toBe("synthetic");
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save skill" }));
+  expect(save).toHaveBeenLastCalledWith(
+    {
+      method: "POST",
+      path: "/api/entities/entity/agent/skills",
+      body: { ...drafted, enabled: true },
+    },
+    expect.any(Function),
+  );
+});
+
+it("shows a drafted skill on its pending card as Markdown", () => {
+  render(
+    <PendingCard
+      change={{
+        id: "p1",
+        tool: "save_skill",
+        summary: "Add skill Weekly check-in",
+        status: "pending",
+        created_by_interface: "mcp",
+        input: {
+          name: "Weekly check-in",
+          description: "When I ask for my weekly check-in",
+          instructions: "1. Read the inbox.",
+        },
+        created_at: "2026-11-28T12:00:00Z",
+        revision: 1,
+      }}
+      canApply
+      entityName="Synthetic"
+      disabled={false}
+      edited={null}
+      edit={vi.fn()}
+      problem=""
+      apply={vi.fn()}
+      dismiss={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Weekly check-in")).toBeVisible();
+  expect(screen.getByText("When I ask for my weekly check-in")).toBeVisible();
+  expect(screen.getByRole("listitem")).toHaveTextContent("Read the inbox.");
 });

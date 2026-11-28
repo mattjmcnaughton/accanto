@@ -678,6 +678,9 @@
   padding-left: 8px;
   font-size: 13px;
 }
+.agent-md-draft > small {
+  display: block;
+}
 .agent-md-edit {
   display: grid;
   gap: 6px;
@@ -840,4 +843,37 @@
 .agent-chart-empty {
   padding: 24px 4px;
   text-align: center;
+}
+
+/* Drafting a skill with Vicino, at the top of the skill dialog. */
+.skill-helper {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--wash);
+}
+.skill-ask {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.skill-ask .input {
+  flex: 1;
+  min-width: 0;
+}
+.skill-helper output {
+  font-size: 12px;
+}
+.skill-question {
+  display: grid;
+  gap: 6px;
+}
+.skill-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }

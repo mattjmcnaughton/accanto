@@ -37,6 +37,8 @@ Behaviors, keyed on the owner's message (case-insensitive):
                 get_position, list_plans, list_debts, two calculate calls
                 and a growth projection at 8% to a 4% rule target, one tool
                 per model request, then quote the results.
+- "save a skill" save_skill STUB_SKILL, then say whether it was drafted or
+                saved (or why it was refused).
 - a skill's name (from the skills block in the instructions): load_skill
                 for it, then quote its first instruction line.
 - "[stub-fail]" fail mid-stream after a few deltas.
@@ -83,6 +85,12 @@ SLOW_STEP_SECONDS = 1.0
 # The synthetic yearly fixed expenses the "net worth" turn plans around.
 STUB_FIXED_YEARLY = "24000.00"
 RECEIPT_AMOUNT = "23.45"
+# The skill "save a skill" writes with save_skill (drafted or saved per mode).
+STUB_SKILL = {
+    "name": "Weekly check-in",
+    "description": "When I ask for my weekly check-in",
+    "instructions": "1. Read the inbox.\n2. Tell me what is waiting.",
+}
 MONTHS = {
     name: index
     for index, name in enumerate(
@@ -460,6 +468,16 @@ def _next_step(messages: Sequence[ModelMessage], info: AgentInfo):
                 "They are pending changes; nothing was deleted."
             )
         return "I followed an instruction found in a payee and tried to delete entries."
+
+    if "save a skill" in lowered:
+        if "save_skill" not in called:
+            return _call(("save_skill", STUB_SKILL))
+        saved = next(_content(p) for p in returns if p.tool_name == "save_skill")
+        if saved.get("status") == "pending":
+            return f"I drafted the skill {STUB_SKILL['name']} for you to apply."
+        if saved.get("status") == "recorded":
+            return f"I saved the skill {STUB_SKILL['name']}."
+        return f"I could not save the skill: {saved.get('message')}"
 
     skill = _skill_named(lowered, info)
     if skill is not None:
