@@ -1,4 +1,11 @@
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { money } from "../lib/format";
 
 /** One plotted series. Values are cents; null is unknown and is never drawn as zero. */
@@ -82,6 +89,38 @@ export function Chart<T>({
         return v === null ? [] : [`${x(i)},${y(v)}`];
       })
       .join(" ");
+
+  const labels = rows.map((r, i) => tick(r, i));
+  const shownLabels = labels.flatMap((text, i) => (text === null ? [] : [{ text, i }]));
+  // Show every stride-th label counted back from the last, which always shows, using the
+  // smallest stride whose rendered labels keep a gap between neighbours at the current width.
+  const [stride, setStride] = useState(1);
+  const axis = useRef<HTMLDivElement>(null);
+  const labelKey = labels.join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when the labels change.
+  useLayoutEffect(() => {
+    const el = axis.current;
+    if (!el) return;
+    const fit = () => {
+      // Not laid out yet, such as in a closed panel: the observer measures again once it is.
+      if (!el.clientWidth) return;
+      const boxes = [...el.children].map((s) => s.getBoundingClientRect());
+      const clear = (s: number) => {
+        for (let k = boxes.length - 1 - s; k >= 0; k -= s) {
+          if (boxes[k].right + 8 > boxes[k + s].left) return false;
+        }
+        return true;
+      };
+      let s = 1;
+      while (s < boxes.length && !clear(s)) s++;
+      setStride(s);
+    };
+    fit();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    watch?.observe(el);
+    document.fonts?.ready.then(fit);
+    return () => watch?.disconnect();
+  }, [labelKey, bars]);
 
   const [active, setActive] = useState<number | null>(null);
   const plot = useRef<HTMLDivElement>(null);
@@ -212,16 +251,20 @@ export function Chart<T>({
           )}
         </div>
         <span />
-        <div className="chart-x" aria-hidden="true">
-          {rows.map((r, i) => {
-            const text = tick(r, i);
-            return text === null ? null : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: one label per row index.
-              <span key={i} style={{ left: `${x(i)}%` }} className={bars ? "mid" : undefined}>
-                {text}
-              </span>
-            );
-          })}
+        <div ref={axis} className="chart-x" aria-hidden="true">
+          {shownLabels.map(({ text, i }, k) => (
+            // Thinned labels stay in place, hidden, so the measured positions do not move.
+            <span
+              key={i}
+              style={{
+                left: `${x(i)}%`,
+                visibility: (shownLabels.length - 1 - k) % stride ? "hidden" : undefined,
+              }}
+              className={bars ? "mid" : undefined}
+            >
+              {text}
+            </span>
+          ))}
         </div>
       </div>
       <figcaption className="chart-legend">
