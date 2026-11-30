@@ -78,38 +78,33 @@ pressing "Propose" twice, or two ticks, start one run.
 
 ### Lease protocol (`repositories/jobs.py`)
 
-- **`start(session, entity_id, kind, user_id=None) -> (uuid, created)`**
-  queues a run, or returns the active one.
-- **`claim(session, kinds, stale_after=) -> JobRun | None`** picks the
-  least-recently-updated claimable run of those kinds with `FOR UPDATE SKIP
-  LOCKED` and sets `state='running'`, `claimed_at=now()`, `claims+1`. Claimable
-  means `queued`, or `running` with `claimed_at < now() - stale_after`. Both
-  sides of that comparison use the database clock, as in aleph, so processes
-  with skewed clocks agree.
+- **`start(session, entity_id, kind, stale_after=) -> (uuid, created)`**
+  closes an expired run and queues a new one in the same transaction, or returns
+  the still-active run.
+- **`claim(session, kinds) -> JobRun | None`** picks the least-recently-updated
+  queued run of those kinds with `FOR UPDATE SKIP LOCKED` and sets
+  `state='running'`, `claimed_at=now()`, `claims+1`. Expired leases are not claimed.
 - **`settle(session, run, counts=, state=, error_code=) -> bool`** records a
   step: `queued` (more to do, lease released), `succeeded` or `failed`. It adds
   counts and only applies while `claims` still equals the claim the step ran
-  with and the run is `running`. A step whose lease went stale and was claimed
-  again, or a cancelled run, returns `False` and changes nothing.
-- **`release(session, run)`** puts a claimed run back to `queued` (used at
-  shutdown). **`cancel(session, entity_id, uuid)`** and **`read(session,
-  entity_id, uuid)`** are the Entity-scoped calls a future API uses to stop a
-  run and to poll its progress.
+  with, the run is `running`, and the lease has not expired.
+- **`release`** requeues a current, unexpired claim at shutdown. **`cancel`**
+  stops an active run. **`latest`** reports an expired lease as `failed` with
+  code `interrupted` without mutating the row. Expiry uses the database clock.
 
 ### Reconciler (`services/jobs.py`)
 
 `JobRunner(config, sessions, handlers)` is created in the web process's
 lifespan. At startup, after an enqueue commits, and when a step frees a permit,
 `tick()` claims runs while permits are free and spawns one step per run. The
-runner otherwise waits in memory; it does not query an idle database until the
-next `JOB_RECOVERY_INTERVAL` sweep (default 3600 seconds).
+runner otherwise waits in memory without any idle timer or database query.
 
 The Inbox proposal and source sync-and-propose endpoints use the same enqueue
-service, which signals the web runner only after a new run commits. The Box
+service, which signals the web runner after the transaction commits. The Box
 runs one web worker today; the separate scheduled `jobs.tick` process does not
-enqueue these runs. If a future producer cannot signal the web runner, its
-committed work is still found on startup or recovery, but is not woken promptly
-across processes. The durable queue, not the signal, owns the work.
+enqueue these runs. If a queued run misses its signal, it waits for startup, the
+next enqueue, or a manual start that finds it already queued. The durable queue,
+not the signal, owns the work.
 
 - The **task registry** holds strong references to step tasks and cancels them
   at shutdown.
@@ -125,11 +120,9 @@ across processes. The durable queue, not the signal, owns the work.
 - **Shutdown** stops the loop first, then cancels steps in flight; each
   releases its claim, so the next process claims it at once. A crashed process
   cannot release, so its lease goes stale after `JOB_STALE_AFTER` (default
-  600 s, comfortably above the step timeout) and the run becomes claimable.
-  The next wake or recovery sweep picks it up (up to another hour when idle).
-  Handlers must therefore be safe to repeat: the proposal step chooses "the next
-  25 waiting items with no proposal", so a repeated step re-proposes at most the
-  items a crashed step had not settled.
+  600 s, comfortably above the step timeout). The next status read shows the
+  interruption; only a manual retry starts a new run. Saved proposals stay,
+  because the handler selects only waiting items with no proposal.
 
 With no handlers registered, the loop runs no query.
 
@@ -146,9 +139,14 @@ HANDLERS["inbox_proposals"] = propose_step
 
 # The service that starts it owns both the transaction and the wakeup:
 async with session.begin():
-    run_uuid, created = await jobs.start(session, entity_id, "inbox_proposals", user_id)
-if created:
-    wake()
+    run_uuid, created = await jobs.start(
+        session,
+        entity_id,
+        "inbox_proposals",
+        user_id,
+        stale_after=config.job_stale_after,
+    )
+wake()
 ```
 
 The owner's TDD then adds the API to start, poll (`read`) and cancel a run,
@@ -253,9 +251,11 @@ layers, and records why:
 - **Lease claim**: `start` twice returns one run; two concurrent claims take two
   different runs; a third finds none; the claimed row is `running` with
   `claimed_at` and `claims = 1`.
-- **Stale lease**: a lease 10 minutes old is not claimable under an 11-minute
-  window and is under a 9-minute one, with `claims = 2`; the old claim's settle
-  of 25 is rejected and the new claim's 7 is stored.
+- **Expired lease**: no automatic claim or late settle; a manual start closes
+  the interrupted run and queues a different one. The Inbox test verifies the
+  read-only failure status and preservation of saved proposals.
+- **No idle polling**: advancing the runner's clock past the former hourly
+  deadline causes no connection checkout; an explicit wake advances queued work.
 - **Clean shutdown**: a blocking step is cancelled by `stop()`, the registry is
   empty, and the run is `queued` with no lease; a new runner then advances it
   over three steps, summing 25 + 15 + 5 = 45, to `succeeded`. A raising step
@@ -277,8 +277,8 @@ layers, and records why:
   one person's workload; Postgres leases suffice.
 - **`pg_cron` or Neon scheduling**: puts application logic in the database role
   and is unavailable to the restricted runtime login.
-- **Aleph's effective-state CASE for stale reads**: not needed until a run's
-  progress is shown; `read` returns stored state, and the owner's TDD can add it.
+- **Periodic recovery**: removed so an idle web runner does not wake Postgres.
+  A crashed run requires a retry once its lease expires.
 
 ## Delivery and compatibility
 

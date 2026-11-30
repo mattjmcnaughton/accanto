@@ -1,18 +1,15 @@
 """Job run persistence: start, claim with a lease, settle, cancel (TDD 11).
 
 After aleph's repositories/_generation.py. The lease and its stale cutoff are
-both evaluated on the database clock (`now()`), so processes with skewed wall
-clocks agree on when a claim has gone stale. A run is claimable when it is
-queued, or running with a lease older than `stale_after` seconds (its process
-crashed or was stopped mid-step). Every claim increments `claims`; settling a
-step requires the claim it was given, so a step whose lease was taken over can
-never overwrite the newer claim's outcome.
+both evaluated on the database clock (`now()`). Only queued runs are claimable.
+An expired run reads as interrupted; starting again closes it and queues a
+new run. Settling requires a current, unexpired claim.
 """
 
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, case, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from accanto.models import jobs as j
@@ -36,16 +33,12 @@ class JobRun:
     counts: dict[str, int]
 
 
-def stale_cutoff(stale_after: float):
-    """The database-clock instant before which a running lease is stale."""
-    return func.now() - func.make_interval(0, 0, 0, 0, 0, 0, stale_after)
+def lease_end(stale_after: float):
+    return r.c.claimed_at + func.make_interval(0, 0, 0, 0, 0, 0, stale_after)
 
 
-def claimable(stale_after: float):
-    return or_(
-        r.c.state == "queued",
-        and_(r.c.state == "running", r.c.claimed_at < stale_cutoff(stale_after)),
-    )
+def expired(stale_after: float):
+    return and_(r.c.state == "running", lease_end(stale_after) <= func.now())
 
 
 async def start(
@@ -54,12 +47,25 @@ async def start(
     kind: str,
     user_id: int | None = None,
     credential: tuple[str, UUID] | None = None,
+    *,
+    stale_after: float,
 ):
     """Queue a run, or return the active one for this Entity and kind.
 
     Returns (uuid, created). The partial unique index `job_run_active` keeps one
     queued or running run per Entity and kind, so starting twice is safe.
     """
+    await session.execute(
+        update(r)
+        .where(r.c.entity_id == entity_id, r.c.kind == kind, expired(stale_after))
+        .values(
+            state="failed",
+            error_code="interrupted",
+            claimed_at=None,
+            updated_at=func.now(),
+            finished_at=lease_end(stale_after),
+        )
+    )
     created = await session.scalar(
         pg_insert(r)
         .values(
@@ -71,7 +77,8 @@ async def start(
         )
         .on_conflict_do_nothing(
             index_elements=[r.c.entity_id, r.c.kind],
-            index_where=r.c.state.in_(j.ACTIVE),
+            # PostgreSQL must infer the partial index even in a generic plan.
+            index_where=text("state IN ('queued', 'running')"),
         )
         .returning(r.c.uuid)
     )
@@ -85,8 +92,8 @@ async def start(
     return active, False
 
 
-async def claim(session, kinds, *, stale_after: float) -> JobRun | None:
-    """Claim the oldest claimable run of these kinds for one step, or None.
+async def claim(session, kinds) -> JobRun | None:
+    """Claim the oldest queued run of these kinds for one step, or None.
 
     `FOR UPDATE SKIP LOCKED` lets concurrent claimers pass over a row another
     claimer is taking, and the UPDATE re-checks nothing else: the locked row was
@@ -96,7 +103,7 @@ async def claim(session, kinds, *, stale_after: float) -> JobRun | None:
         return None
     target = (
         select(r.c.id)
-        .where(r.c.kind.in_(kinds), claimable(stale_after))
+        .where(r.c.kind.in_(kinds), r.c.state == "queued")
         .order_by(r.c.updated_at, r.c.id)
         .limit(1)
         .with_for_update(skip_locked=True)
@@ -133,6 +140,7 @@ async def settle(
     session,
     run: JobRun,
     *,
+    stale_after: float,
     counts: dict[str, int],
     state: str,
     error_code: str | None = None,
@@ -141,12 +149,16 @@ async def settle(
 
     state: "queued" (more steps to do; releases the lease), "succeeded" or
     "failed". Counts add to the run's totals. Returns False, changing nothing,
-    when the claim is no longer current: the lease went stale and another
-    process claimed the run, or the run was cancelled.
+    when the lease expired or the claim is no longer current.
     """
     current = await session.scalar(
         select(r.c.counts)
-        .where(r.c.id == run.id, r.c.claims == run.claims, r.c.state == "running")
+        .where(
+            r.c.id == run.id,
+            r.c.claims == run.claims,
+            r.c.state == "running",
+            lease_end(stale_after) > func.now(),
+        )
         .with_for_update()
     )
     if current is None:
@@ -171,15 +183,20 @@ async def settle(
     return True
 
 
-async def release(session, run: JobRun) -> bool:
+async def release(session, run: JobRun, *, stale_after: float) -> bool:
     """Give up a claim without finishing its step, so it is claimable now.
 
     Used at shutdown for steps that were cancelled mid-flight. A no-op when the
-    claim is no longer current.
+    claim expired or is no longer current.
     """
     released = await session.scalar(
         update(r)
-        .where(r.c.id == run.id, r.c.claims == run.claims, r.c.state == "running")
+        .where(
+            r.c.id == run.id,
+            r.c.claims == run.claims,
+            r.c.state == "running",
+            lease_end(stale_after) > func.now(),
+        )
         .values(state="queued", claimed_at=None, updated_at=func.now())
         .returning(r.c.id)
     )
@@ -206,31 +223,28 @@ async def cancel(session, entity_id: int, run_uuid: UUID) -> bool:
     return cancelled is not None
 
 
-async def read(session, entity_id: int, run_uuid: UUID):
-    """A run's progress for its owner's poll: state, steps, counts, error code."""
+async def latest(session, entity_id: int, kind: str, *, stale_after: float):
+    """Read the latest run, showing expired leases as interrupted without writing."""
+    interrupted = expired(stale_after)
     row = (
         await session.execute(
             select(
                 r.c.uuid,
                 r.c.kind,
-                r.c.state,
+                case((interrupted, "failed"), else_=r.c.state).label("state"),
                 r.c.steps,
                 r.c.counts,
-                r.c.error_code,
+                case((interrupted, "interrupted"), else_=r.c.error_code).label(
+                    "error_code"
+                ),
                 r.c.created_at,
-                r.c.finished_at,
-            ).where(r.c.entity_id == entity_id, r.c.uuid == run_uuid)
+                case(
+                    (interrupted, lease_end(stale_after)), else_=r.c.finished_at
+                ).label("finished_at"),
+            )
+            .where(r.c.entity_id == entity_id, r.c.kind == kind)
+            .order_by(r.c.id.desc())
+            .limit(1)
         )
     ).one_or_none()
     return dict(row._mapping) if row else None
-
-
-async def latest(session, entity_id: int, kind: str):
-    """The Entity's newest run of this kind, as read() shows it, or None."""
-    run_uuid = await session.scalar(
-        select(r.c.uuid)
-        .where(r.c.entity_id == entity_id, r.c.kind == kind)
-        .order_by(r.c.id.desc())
-        .limit(1)
-    )
-    return None if run_uuid is None else await read(session, entity_id, run_uuid)

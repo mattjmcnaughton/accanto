@@ -68,10 +68,12 @@ def test_claim_takes_a_lease_once():
         _, first_entity = await entity(sessions)
         _, second_entity = await entity(sessions)
         async with sessions() as db, db.begin():
-            first, created = await jobs.start(db, first_entity, kind)
-            again, created_again = await jobs.start(db, first_entity, kind)
+            first, created = await jobs.start(db, first_entity, kind, stale_after=600)
+            again, created_again = await jobs.start(
+                db, first_entity, kind, stale_after=600
+            )
         async with sessions() as db, db.begin():
-            second, _ = await jobs.start(db, second_entity, kind)
+            second, _ = await jobs.start(db, second_entity, kind, stale_after=600)
         # One active run per Entity and kind: starting again returns it.
         assert created and not created_again and again == first
 
@@ -79,7 +81,7 @@ def test_claim_takes_a_lease_once():
         # finds nothing: both leases are fresh.
         async def claim():
             async with sessions() as db, db.begin():
-                return await jobs.claim(db, [kind], stale_after=600)
+                return await jobs.claim(db, [kind])
 
         claimed = await asyncio.gather(claim(), claim())
         assert {c.uuid for c in claimed if c} == {first, second}
@@ -90,21 +92,21 @@ def test_claim_takes_a_lease_once():
 
         # Another kind is never claimed.
         async with sessions() as db, db.begin():
-            assert await jobs.claim(db, ["other-kind"], stale_after=0) is None
+            assert await jobs.claim(db, ["other-kind"]) is None
         await engine.dispose()
 
     asyncio.run(scenario())
 
 
-def test_stale_lease_is_claimed_again_and_the_old_claim_cannot_settle():
+def test_expired_lease_requires_new_run_and_cannot_settle():
     async def scenario():
         engine, sessions = await database()
         kind = f"test-{uuid4().hex[:8]}"
         _, entity_id = await entity(sessions)
         async with sessions() as db, db.begin():
-            run_uuid, _ = await jobs.start(db, entity_id, kind)
+            run_uuid, _ = await jobs.start(db, entity_id, kind, stale_after=600)
         async with sessions() as db, db.begin():
-            crashed = await jobs.claim(db, [kind], stale_after=600)
+            crashed = await jobs.claim(db, [kind])
         assert crashed
         # Ten minutes is not stale yet under an 11-minute window...
         async with sessions() as db, db.begin():
@@ -113,23 +115,22 @@ def test_stale_lease_is_claimed_again_and_the_old_claim_cannot_settle():
                 .where(j.runs.c.uuid == run_uuid)
                 .values(claimed_at=datetime.now(UTC) - timedelta(minutes=10))
             )
-            assert await jobs.claim(db, [kind], stale_after=660) is None
-        # ...and is stale under a 9-minute window.
+            assert await jobs.start(db, entity_id, kind, stale_after=660) == (
+                run_uuid,
+                False,
+            )
+        # ...and under a 9-minute window it is interrupted, not auto-claimed.
         async with sessions() as db, db.begin():
-            reclaimed = await jobs.claim(db, [kind], stale_after=540)
-        assert reclaimed and reclaimed.uuid == run_uuid and reclaimed.claims == 2
-
-        # The crashed step finishing late changes nothing.
-        async with sessions() as db, db.begin():
+            assert await jobs.claim(db, [kind]) is None
             assert not await jobs.settle(
-                db, crashed, counts={"proposed": 25}, state="succeeded"
+                db, crashed, stale_after=540, counts={"proposed": 25}, state="succeeded"
             )
-        async with sessions() as db, db.begin():
-            assert await jobs.settle(
-                db, reclaimed, counts={"proposed": 7}, state="succeeded"
-            )
+            assert not await jobs.release(db, crashed, stale_after=540)
+            retry_uuid, created = await jobs.start(db, entity_id, kind, stale_after=540)
+            assert created and retry_uuid != run_uuid
         stored = await row(sessions, run_uuid)
-        assert stored["state"] == "succeeded" and stored["counts"] == {"proposed": 7}
+        assert stored["state"] == "failed" and stored["error_code"] == "interrupted"
+        assert stored["counts"] == {}
         assert stored["claimed_at"] is None and stored["finished_at"] is not None
         await engine.dispose()
 
@@ -142,7 +143,7 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
         kind = f"test-{uuid4().hex[:8]}"
         _, entity_id = await entity(sessions)
         async with sessions() as db, db.begin():
-            run_uuid, _ = await jobs.start(db, entity_id, kind)
+            run_uuid, _ = await jobs.start(db, entity_id, kind, stale_after=600)
         config = settings.model_copy(update={"job_concurrent_steps": 1})
 
         entered, cancelled = asyncio.Event(), asyncio.Event()
@@ -191,7 +192,7 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
             # A wake with no available slot cannot launch a second step. Once the
             # first run finishes, a queued run must still get that slot promptly.
             async with sessions() as db, db.begin():
-                other_uuid, _ = await jobs.start(db, other, kind)
+                other_uuid, _ = await jobs.start(db, other, kind, stale_after=600)
             runner.wake()
             await asyncio.sleep(0.05)
             assert (await row(sessions, other_uuid))["state"] == "queued"
@@ -206,7 +207,7 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
 
         # A failing step fails the run with a fixed code, not its message.
         async with sessions() as db, db.begin():
-            failing_uuid, _ = await jobs.start(db, entity_id, kind)
+            failing_uuid, _ = await jobs.start(db, entity_id, kind, stale_after=600)
 
         async def failing(_run):
             raise ValueError("synthetic-secret-payee 123.45")
@@ -221,48 +222,38 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
     asyncio.run(scenario())
 
 
-def test_idle_runner_only_checks_postgres_on_startup_and_recovery():
+def test_idle_runner_does_not_check_postgres_until_woken(monkeypatch):
     async def scenario():
         engine, sessions = await database()
         runner_engine, runner_sessions = await database()
         kind = f"test-{uuid4().hex[:8]}"
-        _, first = await entity(sessions)
-        _, second = await entity(sessions)
-        async with sessions() as db, db.begin():
-            crashed, _ = await jobs.start(db, first, kind)
-            assert await jobs.claim(db, [kind], stale_after=600)
+        _, entity_id = await entity(sessions)
 
-        clock = asyncio.get_running_loop().time
-        scans: asyncio.Queue[float] = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+        clock = loop.time
+        offset = 0
+        monkeypatch.setattr(loop, "time", lambda: clock() + offset)
+        scans: asyncio.Queue[None] = asyncio.Queue()
 
         @event.listens_for(runner_engine.sync_engine, "checkin")
         def checked_in(*_):
-            scans.put_nowait(clock())
+            scans.put_nowait(None)
 
         async def step(_run):
             return Step()
 
-        config = settings.model_copy(update={"job_recovery_interval": 1})
-        runner = JobRunner(config, runner_sessions, {kind: step})
-        started_at = clock()
+        runner = JobRunner(settings, runner_sessions, {kind: step})
         await runner.start()
         try:
-            await asyncio.wait_for(scans.get(), 3)  # Startup saw only a fresh lease.
+            await asyncio.wait_for(scans.get(), 3)
             async with sessions() as db, db.begin():
-                missed, _ = await jobs.start(db, second, kind)  # No wake signal.
-                await db.execute(
-                    update(j.runs)
-                    .where(j.runs.c.uuid == crashed)
-                    .values(claimed_at=datetime.now(UTC) - timedelta(minutes=11))
-                )
-            # No runner checkouts between startup and the recovery deadline.
-            assert (await row(sessions, crashed))["claims"] == 1
-            assert await asyncio.wait_for(scans.get(), 3) >= started_at + 1
-            recovered, queued = await asyncio.gather(
-                finished(sessions, crashed), finished(sessions, missed)
-            )
-            assert (recovered["state"], recovered["claims"]) == ("succeeded", 2)
-            assert (queued["state"], queued["claims"]) == ("succeeded", 1)
+                missed, _ = await jobs.start(db, entity_id, kind, stale_after=600)
+            offset = 7200  # Pass the former sweep deadline without waiting an hour.
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(scans.get(), 0.1)
+            assert (await row(sessions, missed))["state"] == "queued"
+            runner.wake()
+            assert (await finished(sessions, missed))["state"] == "succeeded"
         finally:
             await runner.stop()
             await runner_engine.dispose()

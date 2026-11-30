@@ -63,9 +63,11 @@ steps, an ignore reason, and automatic ignore rules (P1 in TDD 02).
 ## Atomicity, concurrency, and retries
 
 Each proposal is its own write with an idempotency key naming the run, item and
-revision, so a repeated step (stale lease) cannot double-write. A step that sets
-nothing ends the run instead of repeating. Stopping cancels the run; an
-in-flight step finishes its writes but cannot settle (TDD 11 fencing).
+revision. A step that sets nothing ends the run instead of repeating. Stopping
+cancels the run; an in-flight step finishes its writes but cannot settle
+(TDD 11 fencing). If a worker disappears, the next status read after the lease
+expires shows an interruption. "Propose with agent" starts a new run for the
+remaining items; saved proposals, including partial batch writes, stay.
 
 ## Verification
 

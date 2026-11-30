@@ -2,8 +2,8 @@
 
 After aleph's services/lifecycle.py. The FastAPI lifespan starts one JobRunner
 and stops it on shutdown. It claims queued job runs (repositories/jobs.py) on
-startup, after a local enqueue commits, when a step frees a slot, and on an
-hourly recovery sweep. Each step runs as a task:
+startup, after an enqueue commits, and when a step frees a slot. Otherwise it
+waits in memory with no timer. Each step runs as a task:
 
 - A step is one bounded unit of work, such as proposals for the next 25 waiting
   inbox items. Its handler returns counts and whether the run is done; the run
@@ -13,9 +13,9 @@ hourly recovery sweep. Each step runs as a task:
 - A semaphore (`job_concurrent_steps`) bounds concurrent steps, which may call a
   model. The permit is taken before the claim, so a claimed run never waits for
   a permit while its lease ages.
-- A step cancelled by shutdown releases its claim. A crashed process cannot, so
-  its lease goes stale after `job_stale_after` seconds and the run is claimed
-  again. Handlers must therefore be safe to repeat for the same input.
+- A step cancelled by shutdown releases its claim. A crashed process cannot;
+  after `job_stale_after` seconds the user can start a new run. Work already
+  saved by the interrupted step stays.
 
 A job owner adds a kind by adding a handler to HANDLERS and starting runs with
 repositories.jobs.start. Logs carry the kind, run UUID, outcome, error code,
@@ -119,9 +119,6 @@ class JobRunner:
     async def run_forever(self) -> None:
         if not self.handlers:
             return
-        clock = asyncio.get_running_loop().time
-        interval = self.config.job_recovery_interval
-        recovery_at = clock() + interval
         while True:
             # Clear before hitting Postgres: a commit during the scan must
             # still cause another pass, even if this scan sees an empty queue.
@@ -130,11 +127,7 @@ class JobRunner:
                 await self.tick()
             except Exception as error:  # one bad pass must not stop the loop
                 log.warning("job_reconciler_failed", error=type(error).__name__)
-            with contextlib.suppress(TimeoutError):
-                async with asyncio.timeout_at(recovery_at):
-                    await self._wake.wait()
-            if clock() >= recovery_at:
-                recovery_at = clock() + interval
+            await self._wake.wait()
 
     async def tick(self) -> int:
         """Claim and dispatch runs while step permits are free; returns how many."""
@@ -143,11 +136,7 @@ class JobRunner:
             await self.slots.acquire()
             try:
                 async with self.sessions() as session, session.begin():
-                    run = await jobs.claim(
-                        session,
-                        list(self.handlers),
-                        stale_after=self.config.job_stale_after,
-                    )
+                    run = await jobs.claim(session, list(self.handlers))
             except BaseException:
                 self.slots.release()
                 raise
@@ -177,7 +166,12 @@ class JobRunner:
                             error=type(error).__name__)  # fmt: skip
             async with self.sessions() as session, session.begin():
                 settled = await jobs.settle(
-                    session, run, counts=counts, state=state, error_code=code
+                    session,
+                    run,
+                    stale_after=self.config.job_stale_after,
+                    counts=counts,
+                    state=state,
+                    error_code=code,
                 )
             log.info(
                 "job_step",
@@ -198,8 +192,10 @@ class JobRunner:
             self.wake()
 
     async def _release(self, run: JobRun) -> None:
-        """Best effort: if this fails, the lease goes stale and is reclaimed."""
+        """Best effort: if this fails, the lease expires and the user can retry."""
         with contextlib.suppress(Exception):
             async with asyncio.timeout(5):
                 async with self.sessions() as session, session.begin():
-                    await jobs.release(session, run)
+                    await jobs.release(
+                        session, run, stale_after=self.config.job_stale_after
+                    )
