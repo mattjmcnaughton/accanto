@@ -127,11 +127,12 @@ async def lifespan(app: FastAPI):
     }
     runner = JobRunner(settings, db.async_session, handlers)
     await runner.start()
-    app.state.job_runner = runner
+    app.state.wake_jobs = runner.wake
     try:
         async with app.state.mcp.serving():
             yield
     finally:
+        app.state.wake_jobs = None
         await runner.stop()
 
 
@@ -146,6 +147,7 @@ def create_app() -> FastAPI:
 
     app.state.auth_settings = settings
     app.state.oidc_provider = OIDCProvider(settings)
+    app.state.wake_jobs = None
 
     @app.middleware("http")
     async def private_api_responses(request, call_next):

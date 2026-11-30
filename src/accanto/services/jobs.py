@@ -1,8 +1,9 @@
 """Background job runs: an in-process reconciler that advances leased runs (TDD 11).
 
 After aleph's services/lifecycle.py. The FastAPI lifespan starts one JobRunner
-and stops it on shutdown. Every `job_reconciler_interval` seconds it claims
-queued job runs (repositories/jobs.py) and runs one step of each as a task:
+and stops it on shutdown. It claims queued job runs (repositories/jobs.py) on
+startup, after a local enqueue commits, when a step frees a slot, and on an
+hourly recovery sweep. Each step runs as a task:
 
 - A step is one bounded unit of work, such as proposals for the next 25 waiting
   inbox items. Its handler returns counts and whether the run is done; the run
@@ -94,7 +95,12 @@ class JobRunner:
         self.handlers = dict(handlers)
         self.registry = TaskRegistry()
         self.slots = asyncio.Semaphore(config.job_concurrent_steps)
+        self._wake = asyncio.Event()
         self._loop: asyncio.Task[Any] | None = None
+
+    def wake(self) -> None:
+        """Ask this process to check the durable queue; coalesce pending signals."""
+        self._wake.set()
 
     async def start(self) -> None:
         if self._loop is not None:
@@ -111,12 +117,24 @@ class JobRunner:
         await self.registry.cancel_all()
 
     async def run_forever(self) -> None:
+        if not self.handlers:
+            return
+        clock = asyncio.get_running_loop().time
+        interval = self.config.job_recovery_interval
+        recovery_at = clock() + interval
         while True:
-            await asyncio.sleep(self.config.job_reconciler_interval)
+            # Clear before hitting Postgres: a commit during the scan must
+            # still cause another pass, even if this scan sees an empty queue.
+            self._wake.clear()
             try:
                 await self.tick()
             except Exception as error:  # one bad pass must not stop the loop
                 log.warning("job_reconciler_failed", error=type(error).__name__)
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout_at(recovery_at):
+                    await self._wake.wait()
+            if clock() >= recovery_at:
+                recovery_at = clock() + interval
 
     async def tick(self) -> int:
         """Claim and dispatch runs while step permits are free; returns how many."""
@@ -153,11 +171,6 @@ class JobRunner:
                 code = "step_timeout"
             except StepError as error:
                 code = error.code
-            except asyncio.CancelledError:
-                await self._release(run)
-                log.info("job_step", kind=run.kind, run_id=str(run.uuid),
-                         outcome="released")  # fmt: skip
-                raise
             except Exception as error:
                 code = "step_failed"
                 log.warning("job_step_error", kind=run.kind, run_id=str(run.uuid),
@@ -175,8 +188,14 @@ class JobRunner:
                 counts=counts,
                 ms=round((time.perf_counter() - started) * 1000),
             )
+        except asyncio.CancelledError:
+            await self._release(run)
+            log.info("job_step", kind=run.kind, run_id=str(run.uuid),
+                     outcome="released")  # fmt: skip
+            raise
         finally:
             self.slots.release()
+            self.wake()
 
     async def _release(self, run: JobRun) -> None:
         """Best effort: if this fails, the lease goes stale and is reclaimed."""

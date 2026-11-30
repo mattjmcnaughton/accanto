@@ -281,7 +281,11 @@ async def sync_and_propose(
     proposals, error = None, None
     try:
         proposals = await inbox_proposals.start_run(
-            session, token, entity_id, request.app.state.auth_settings
+            session,
+            token,
+            entity_id,
+            request.app.state.auth_settings,
+            wake=request.app.state.wake_jobs,
         )
     except RejectionError as rejection:
         if rejection.status == 401:
