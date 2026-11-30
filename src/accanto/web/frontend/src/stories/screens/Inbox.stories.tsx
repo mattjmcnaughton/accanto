@@ -113,6 +113,11 @@ export const AgentProposing: Story = {
   parameters: { msw: [...inboxApi(seedInbox(), [source], { run: "held" }), ...mockApi()] },
 };
 
+/** An expired run keeps saved proposals and offers the ordinary start action as retry. */
+export const ProposalRunInterrupted: Story = {
+  parameters: { msw: [...inboxApi(seedInbox(), [source], { run: "interrupted" }), ...mockApi()] },
+};
+
 /** Read only: Sync & propose is off, and its tooltip says why. */
 export const AgentReadOnly: Story = {
   parameters: {

@@ -101,38 +101,42 @@ async def start_run(
                 "The Agent mode is Read only: agents cannot change this Entity.",
                 403,
             )
-        _, created = await jobs.start(
+        await jobs.start(
             session,
             entity["id"],
             KIND,
             actor.user_id,
             (actor.credential_kind, actor.credential_uuid),
+            stale_after=config.job_stale_after,
         )
-        view = await _view(session, entity["id"])
-    if created and wake is not None:
+        view = await _view(session, entity["id"], config.job_stale_after)
+    # An existing queued run may have missed its original signal.
+    if wake is not None:
         wake()
     return view
 
 
-async def read_run(session, actor, entity_uuid):
+async def read_run(session, actor, entity_uuid, config):
     async with session.begin():
         _, entity = await authorize(session, actor, entity_uuid, lock=False)
-        return await _view(session, entity["id"])
+        return await _view(session, entity["id"], config.job_stale_after)
 
 
-async def stop_run(session, actor, entity_uuid):
+async def stop_run(session, actor, entity_uuid, config):
     """Cancel the active run; proposals already set stay."""
     async with session.begin():
         _, entity = await authorize(session, actor, entity_uuid, lock=True)
-        run = await jobs.latest(session, entity["id"], KIND)
-        if run is not None:
+        run = await jobs.latest(
+            session, entity["id"], KIND, stale_after=config.job_stale_after
+        )
+        if run is not None and run["state"] in {"queued", "running"}:
             await jobs.cancel(session, entity["id"], run["uuid"])
-        return await _view(session, entity["id"])
+        return await _view(session, entity["id"], config.job_stale_after)
 
 
-async def _view(session, entity_id):
+async def _view(session, entity_id, stale_after):
     """The latest run's progress and the waiting items' proposal counts."""
-    run = await jobs.latest(session, entity_id, KIND)
+    run = await jobs.latest(session, entity_id, KIND, stale_after=stale_after)
     has = func.coalesce(func.jsonb_typeof(st.staged.c.proposal), "null") == "object"
     waiting, proposed, unsure = (
         await session.execute(

@@ -389,8 +389,8 @@ export function inboxApi(
     syncDelay?: number | "infinite";
     /** Why the agent cannot propose, such as "read_only". */
     blocked?: string | null;
-    /** The proposal run: none yet, held mid-way, or finished. */
-    run?: "none" | "held" | "done";
+    /** The proposal run: none yet, held mid-way, interrupted, or finished. */
+    run?: "none" | "held" | "interrupted" | "done";
   } = {},
 ) {
   const state = {
@@ -400,10 +400,10 @@ export function inboxApi(
       ? null
       : {
           id: "run-1",
-          state: run === "held" ? "running" : "succeeded",
+          state: run === "held" ? "running" : run === "interrupted" ? "failed" : "succeeded",
           steps: 1,
           counts: {},
-          error_code: null,
+          error_code: run === "interrupted" ? "interrupted" : null,
           started_at: "2026-11-20T14:00:00Z",
           finished_at: null,
         }) as ProposalRun["run"],

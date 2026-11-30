@@ -1297,6 +1297,11 @@ point it at the fake server in `tests/fakes/ynab_server.py`.
 | PUT | `/inbox/{item_id}/note` | `{expected_revision, note}` (up to 1000 characters; `""` clears it); the owner's note on a waiting or ignored item. Returns the item with `note` and `noted_at`. A recorded item's note is on its actual entry (`inbox_status` here). Agents (the built-in agent and MCP) cannot write it: `owner_note`, 403 |
 | PUT | `/inbox/note` | `{note, items: [{item_id, expected_revision}]}` (up to 200); the same note on each item, each its own write; per-item outcomes `{item_id, ok, item?, error?}` |
 
+An expired running lease appears as `state: "failed"`, `error_code: "interrupted"`
+on GET without a write. POST (including via sync-and-propose) closes the expired
+run and starts a new one; it leaves existing proposals intact and only works on
+waiting items without proposals. A still-active run is returned unchanged.
+
 A **proposal** (and a record `completion`) is any subset of `category`
 (`income`, `fixed_cost`, `spending`, `saving`, `investing`, `giving`),
 `assignment` (an Income source, fixed cost, spending subcategory, saving goal,

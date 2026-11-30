@@ -8,7 +8,7 @@ the agent is Read only, or the owner stops it.
 
 import asyncio
 import os
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -252,8 +252,53 @@ async def scenario():
             stopped["run"]["id"] == stopping and stopped["run"]["state"] == "cancelled"
         )
 
+        # A crashed step leaves a lease and the proposals already committed.
+        saved = await item("shop-3")
+        interrupted = (await client.post(path)).json()["run"]["id"]
+        async with sessions() as db, db.begin():
+            await db.execute(
+                update(j.runs)
+                .where(j.runs.c.uuid == interrupted)
+                .values(state="running", claims=1, claimed_at=datetime.now(UTC))
+            )
+        assert (await client.get(path)).json()["run"]["state"] == "running"
+        async with sessions() as db, db.begin():
+            await db.execute(
+                update(j.runs)
+                .where(j.runs.c.uuid == interrupted)
+                .values(claimed_at=datetime.now(UTC) - timedelta(minutes=11))
+            )
+        view = (await client.get(path)).json()
+        assert (view["run"]["state"], view["run"]["error_code"]) == (
+            "failed",
+            "interrupted",
+        )
+        assert view["run"]["finished_at"] is not None and view["proposed"] == 30
+        assert (await stored(interrupted))["state"] == "running"  # GET is read-only.
+        retried = (await client.post(path)).json()["run"]["id"]
+        assert (
+            retried != interrupted and (await stored(interrupted))["state"] == "failed"
+        )
+        assert (await advance(retried))["counts"] == {
+            "proposed": 1,
+            "needs_you": 0,
+            "failed": 0,
+        }
+        assert (await item("shop-3")) == saved
+        assert (await item("shop-0"))["proposal"] is not None
+
         # A revoked key stops the run at its next step, with a fixed code.
-        revoked_run = (await client.post(path)).json()["run"]["id"]
+        async with sessions() as db, db.begin():
+            await db.execute(
+                update(st.staged)
+                .where(
+                    st.staged.c.source_ref == "shop-0", st.staged.c.source_id == source
+                )
+                .values(proposal=None)
+            )
+        response = await client.post(path)
+        assert response.status_code == 202, response.text
+        revoked_run = response.json()["run"]["id"]
         async with sessions() as db, db.begin():
             await db.execute(
                 update(m.keys)

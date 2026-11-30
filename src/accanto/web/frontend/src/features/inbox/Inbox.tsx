@@ -106,6 +106,7 @@ const RUN_ERRORS: Record<string, string> = {
   agent_unavailable: "Vicino is not configured.",
   upstream_error: "the model did not answer. Start it again.",
   step_timeout: "a step took too long. Start it again.",
+  interrupted: "it was interrupted. Choose Propose with agent to retry the remaining items.",
 };
 const isItem = (x: unknown): x is StagedTransaction =>
   typeof x === "object" && x !== null && "id" in x && "revision" in x && "status" in x;

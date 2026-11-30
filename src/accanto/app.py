@@ -125,7 +125,7 @@ async def lifespan(app: FastAPI):
             app.state.auth_settings, db.async_session
         ),
     }
-    runner = JobRunner(settings, db.async_session, handlers)
+    runner = JobRunner(app.state.auth_settings, db.async_session, handlers)
     await runner.start()
     app.state.wake_jobs = runner.wake
     try:

@@ -69,9 +69,13 @@ async def list_inbox(
 
 
 @router.get("/proposal-run")
-async def read_proposal_run(entity_id: UUID, session: Session, token: Token):
+async def read_proposal_run(
+    entity_id: UUID, request: Request, session: Session, token: Token
+):
     """The latest proposal run's progress and the waiting items' proposal counts."""
-    return await inbox_proposals.read_run(session, token, entity_id)
+    return await inbox_proposals.read_run(
+        session, token, entity_id, request.app.state.auth_settings
+    )
 
 
 @router.post("/proposal-run", status_code=202)
@@ -90,9 +94,13 @@ async def start_proposal_run(
 
 
 @router.delete("/proposal-run")
-async def stop_proposal_run(entity_id: UUID, session: Session, token: Token):
+async def stop_proposal_run(
+    entity_id: UUID, request: Request, session: Session, token: Token
+):
     """Stop the active run; proposals it already set stay."""
-    return await inbox_proposals.stop_run(session, token, entity_id)
+    return await inbox_proposals.stop_run(
+        session, token, entity_id, request.app.state.auth_settings
+    )
 
 
 @router.get("/{item_id}")
