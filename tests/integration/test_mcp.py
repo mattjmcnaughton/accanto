@@ -7,7 +7,7 @@ Synthetic data only; set ACCANTO_TEST_DATABASE_URL to an isolated migrated DB.
 
 import asyncio
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import httpx
@@ -20,6 +20,7 @@ from accanto.db import get_session
 from accanto.dtos import tools as t
 from accanto.models import agent as a
 from accanto.models import monthly as m
+from accanto.services import tools
 from accanto.services.access import issue_session, resolve_actor
 from accanto.services.api_keys import issue_key
 from accanto.services.tools import TOOLS, ToolContext
@@ -66,7 +67,9 @@ class MCPProtocol:
         return result if error else result["structuredContent"]
 
 
-def test_mcp_v1_catalog_auth_and_parity():
+def test_mcp_v1_catalog_auth_and_parity(monkeypatch):
+    # This scenario reports on November while it is still in progress.
+    monkeypatch.setattr(tools, "entity_today", lambda *_: date(2026, 11, 15))
     asyncio.run(scenario())
 
 

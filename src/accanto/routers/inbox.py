@@ -81,7 +81,11 @@ async def start_proposal_run(
     """Queue a background proposal run over every waiting item, or return the
     active one. Records nothing (TDD 12)."""
     return await inbox_proposals.start_run(
-        session, token, entity_id, request.app.state.auth_settings
+        session,
+        token,
+        entity_id,
+        request.app.state.auth_settings,
+        wake=request.app.state.wake_jobs,
     )
 
 

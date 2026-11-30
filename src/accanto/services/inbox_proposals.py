@@ -20,6 +20,7 @@ validates references and dry-runs the record checks. Nothing is recorded.
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -74,8 +75,10 @@ async def _settings_allow(session, entity_id):
     return None
 
 
-async def start_run(session, actor, entity_uuid, config):
-    """Queue a run, or return the active one. Records nothing."""
+async def start_run(
+    session, actor, entity_uuid, config, *, wake: Callable[[], None] | None
+):
+    """Queue a run and wake the worker after commit, or return the active run."""
     async with session.begin():
         actor, entity = await authorize(session, actor, entity_uuid, lock=True)
         # The starter's own or provisioned key pays for the run (TDD 24).
@@ -98,14 +101,17 @@ async def start_run(session, actor, entity_uuid, config):
                 "The Agent mode is Read only: agents cannot change this Entity.",
                 403,
             )
-        await jobs.start(
+        _, created = await jobs.start(
             session,
             entity["id"],
             KIND,
             actor.user_id,
             (actor.credential_kind, actor.credential_uuid),
         )
-        return await _view(session, entity["id"])
+        view = await _view(session, entity["id"])
+    if created and wake is not None:
+        wake()
+    return view
 
 
 async def read_run(session, actor, entity_uuid):

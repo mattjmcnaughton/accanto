@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import insert, select, update
+from sqlalchemy import event, insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from accanto.config import settings
@@ -52,6 +52,13 @@ async def row(sessions, run_uuid):
             .one()
             ._mapping
         )
+
+
+async def finished(sessions, run_uuid):
+    async with asyncio.timeout(3):
+        while (stored := await row(sessions, run_uuid))["state"] in j.ACTIVE:
+            await asyncio.sleep(0.01)
+    return stored
 
 
 def test_claim_takes_a_lease_once():
@@ -136,9 +143,7 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
         _, entity_id = await entity(sessions)
         async with sessions() as db, db.begin():
             run_uuid, _ = await jobs.start(db, entity_id, kind)
-        config = settings.model_copy(
-            update={"job_reconciler_interval": 0.02, "job_concurrent_steps": 1}
-        )
+        config = settings.model_copy(update={"job_concurrent_steps": 1})
 
         entered, cancelled = asyncio.Event(), asyncio.Event()
 
@@ -153,8 +158,10 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
 
         runner = JobRunner(config, sessions, {kind: blocking})
         await runner.start()
-        await asyncio.wait_for(entered.wait(), 5)
-        await runner.stop()
+        try:
+            await asyncio.wait_for(entered.wait(), 3)
+        finally:
+            await runner.stop()
         # The step was cancelled, nothing is left running, and the claim was
         # released, so the run is claimable at once rather than after the lease.
         assert cancelled.is_set() and len(runner.registry) == 0
@@ -163,18 +170,36 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
         assert stored["steps"] == 0
 
         # A new process picks it up; each step adds its counts until done.
+        _, other = await entity(sessions)
         calls = []
+        entered.clear()
+        proceed = asyncio.Event()
 
         async def three_steps(run):
+            if run.uuid != run_uuid:
+                return Step({"other": 1})
             calls.append(run.steps)
+            if run.steps == 2:
+                entered.set()
+                await proceed.wait()
             return Step({"proposed": 25 - 10 * run.steps}, done=run.steps == 2)
 
         runner = JobRunner(config, sessions, {kind: three_steps})
-        for _ in range(3):
-            assert await runner.tick() == 1
-            await runner.registry.join()
-        assert await runner.tick() == 0
-        stored = await row(sessions, run_uuid)
+        await runner.start()
+        try:
+            await asyncio.wait_for(entered.wait(), 3)
+            # A wake with no available slot cannot launch a second step. Once the
+            # first run finishes, a queued run must still get that slot promptly.
+            async with sessions() as db, db.begin():
+                other_uuid, _ = await jobs.start(db, other, kind)
+            runner.wake()
+            await asyncio.sleep(0.05)
+            assert (await row(sessions, other_uuid))["state"] == "queued"
+            proceed.set()
+            assert (await finished(sessions, other_uuid))["counts"] == {"other": 1}
+            stored = await finished(sessions, run_uuid)
+        finally:
+            await runner.stop()
         # 25 + 15 + 5 proposed over three steps.
         assert calls == [0, 1, 2] and stored["counts"] == {"proposed": 45}
         assert stored["state"] == "succeeded" and stored["steps"] == 3
@@ -192,6 +217,56 @@ def test_runner_steps_until_done_and_shuts_down_cleanly():
         stored = await row(sessions, failing_uuid)
         assert stored["state"] == "failed" and stored["error_code"] == "step_failed"
         await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_idle_runner_only_checks_postgres_on_startup_and_recovery():
+    async def scenario():
+        engine, sessions = await database()
+        runner_engine, runner_sessions = await database()
+        kind = f"test-{uuid4().hex[:8]}"
+        _, first = await entity(sessions)
+        _, second = await entity(sessions)
+        async with sessions() as db, db.begin():
+            crashed, _ = await jobs.start(db, first, kind)
+            assert await jobs.claim(db, [kind], stale_after=600)
+
+        clock = asyncio.get_running_loop().time
+        scans: asyncio.Queue[float] = asyncio.Queue()
+
+        @event.listens_for(runner_engine.sync_engine, "checkin")
+        def checked_in(*_):
+            scans.put_nowait(clock())
+
+        async def step(_run):
+            return Step()
+
+        config = settings.model_copy(update={"job_recovery_interval": 1})
+        runner = JobRunner(config, runner_sessions, {kind: step})
+        started_at = clock()
+        await runner.start()
+        try:
+            await asyncio.wait_for(scans.get(), 3)  # Startup saw only a fresh lease.
+            async with sessions() as db, db.begin():
+                missed, _ = await jobs.start(db, second, kind)  # No wake signal.
+                await db.execute(
+                    update(j.runs)
+                    .where(j.runs.c.uuid == crashed)
+                    .values(claimed_at=datetime.now(UTC) - timedelta(minutes=11))
+                )
+            # No runner checkouts between startup and the recovery deadline.
+            assert (await row(sessions, crashed))["claims"] == 1
+            assert await asyncio.wait_for(scans.get(), 3) >= started_at + 1
+            recovered, queued = await asyncio.gather(
+                finished(sessions, crashed), finished(sessions, missed)
+            )
+            assert (recovered["state"], recovered["claims"]) == ("succeeded", 2)
+            assert (queued["state"], queued["claims"]) == ("succeeded", 1)
+        finally:
+            await runner.stop()
+            await runner_engine.dispose()
+            await engine.dispose()
 
     asyncio.run(scenario())
 

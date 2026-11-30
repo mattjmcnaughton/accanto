@@ -98,9 +98,18 @@ pressing "Propose" twice, or two ticks, start one run.
 
 ### Reconciler (`services/jobs.py`)
 
-`JobRunner(config, sessions, handlers)` is created in the lifespan with the
-module-level `HANDLERS` dict. Every `JOB_RECONCILER_INTERVAL` seconds (default
-5) `tick()` claims runs while a step permit is free and spawns one step per run:
+`JobRunner(config, sessions, handlers)` is created in the web process's
+lifespan. At startup, after an enqueue commits, and when a step frees a permit,
+`tick()` claims runs while permits are free and spawns one step per run. The
+runner otherwise waits in memory; it does not query an idle database until the
+next `JOB_RECOVERY_INTERVAL` sweep (default 3600 seconds).
+
+The Inbox proposal and source sync-and-propose endpoints use the same enqueue
+service, which signals the web runner only after a new run commits. The Box
+runs one web worker today; the separate scheduled `jobs.tick` process does not
+enqueue these runs. If a future producer cannot signal the web runner, its
+committed work is still found on startup or recovery, but is not woken promptly
+across processes. The durable queue, not the signal, owns the work.
 
 - The **task registry** holds strong references to step tasks and cancels them
   at shutdown.
@@ -116,12 +125,13 @@ module-level `HANDLERS` dict. Every `JOB_RECONCILER_INTERVAL` seconds (default
 - **Shutdown** stops the loop first, then cancels steps in flight; each
   releases its claim, so the next process claims it at once. A crashed process
   cannot release, so its lease goes stale after `JOB_STALE_AFTER` (default
-  600 s, comfortably above the step timeout) and the run is claimed again.
+  600 s, comfortably above the step timeout) and the run becomes claimable.
+  The next wake or recovery sweep picks it up (up to another hour when idle).
   Handlers must therefore be safe to repeat: the proposal step chooses "the next
   25 waiting items with no proposal", so a repeated step re-proposes at most the
   items a crashed step had not settled.
 
-With no handlers registered, as now, the loop runs no query.
+With no handlers registered, the loop runs no query.
 
 ### Adding a job kind
 
@@ -134,8 +144,11 @@ async def propose_step(run: JobRun) -> Step:
 
 HANDLERS["inbox_proposals"] = propose_step
 
-# the router or service that starts it, inside its transaction:
-run_uuid, created = await jobs.start(session, entity_id, "inbox_proposals", user_id)
+# The service that starts it owns both the transaction and the wakeup:
+async with session.begin():
+    run_uuid, created = await jobs.start(session, entity_id, "inbox_proposals", user_id)
+if created:
+    wake()
 ```
 
 The owner's TDD then adds the API to start, poll (`read`) and cancel a run,

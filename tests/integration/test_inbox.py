@@ -430,6 +430,8 @@ async def scenario():
         assert again.json()["counts"]["unchanged"] == 0  # delta returned nothing
 
         # Sync and propose: the sync stands when the run cannot start, and says why.
+        woke = asyncio.Event()
+        app.state.wake_jobs = woke.set
         both_path = f"/sources/{source['id']}/sync-and-propose"
         off = await client.post(prefix + both_path)
         assert off.status_code == 200, off.text
@@ -446,6 +448,7 @@ async def scenario():
         assert (await client.get(prefix + "/inbox/proposal-run")).json()[
             "blocked"
         ] == "read_only"
+        assert not woke.is_set()
         async with sessions() as session, session.begin():
             await session.execute(
                 update(a.settings)
@@ -455,6 +458,7 @@ async def scenario():
         started = (await client.post(prefix + both_path)).json()
         assert started["proposal_error"] is None
         assert started["proposals"]["run"]["state"] == "queued"
+        assert woke.is_set()
         assert (
             started["proposals"]["waiting"] == 6 and not started["proposals"]["blocked"]
         )
