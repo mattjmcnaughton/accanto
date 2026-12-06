@@ -7,7 +7,7 @@ caller with Entity access may do.
 """
 
 import asyncio
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
@@ -178,9 +178,24 @@ async def apply_pending(
     request: Request,
     actor: BrowserToken,
 ):
-    """Apply once (server key agent:{pending_id}); a retry returns the outcome."""
+    """Apply once (server key agent:{pending_id}); a retry returns the outcome.
+    The conversation that drafted it then says what happened."""
     context = tools.ToolContext(sessions_of(request), actor)
-    result = await tools.apply_pending(context, entity_id, pending_id, body.input)
+    since = datetime.now(UTC)
+    try:
+        result = await tools.apply_pending(context, entity_id, pending_id, body.input)
+    except RejectionError as error:
+        failed = {"code": error.code, "message": error.message}
+        await turns(request).follow_up(
+            actor,
+            entity_id,
+            [{"id": str(pending_id), "status": "failed", "error": failed}],
+            since,
+        )
+        raise
+    await turns(request).follow_up(
+        actor, entity_id, [{"id": str(pending_id), "status": "applied"}], since
+    )
     return result.model_dump(mode="json")
 
 
@@ -191,11 +206,15 @@ async def apply_all_pending(
     request: Request,
     actor: BrowserToken,
 ):
-    """Apply the listed changes oldest first; stop at the first rejection."""
+    """Apply the listed changes oldest first; stop at the first rejection. The
+    conversations that drafted them then say what happened."""
     context = tools.ToolContext(sessions_of(request), actor)
-    return await tools.apply_all_pending(
+    since = datetime.now(UTC)
+    outcome = await tools.apply_all_pending(
         context, entity_id, {change.id: change.input for change in body.changes}
     )
+    await turns(request).follow_up(actor, entity_id, outcome["results"], since)
+    return outcome
 
 
 @router.post("/pending-changes/{pending_id}/dismiss")

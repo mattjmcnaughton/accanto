@@ -73,7 +73,9 @@ def entity_day(time_zone: str):
 
 
 def history(rows) -> list[ModelMessage]:
-    """Stored messages as plain text turns for the model."""
+    """Stored messages as plain text turns for the model. An apply follow-up joins
+    the reply before it, and the history never opens with a reply: providers
+    expect turns to alternate, starting with the owner."""
     result: list[ModelMessage] = []
     for row in rows:
         if row["role"] == "owner":
@@ -81,6 +83,47 @@ def history(rows) -> list[ModelMessage]:
             if row["image_count"]:
                 text += f"\n[{row['image_count']} image(s) attached; not kept]"
             result.append(ModelRequest(parts=[UserPromptPart(content=text)]))
-        else:
+        elif result and isinstance(result[-1], ModelResponse):
+            result[-1].parts = [*result[-1].parts, TextPart(content=row["content"])]
+        elif result:
             result.append(ModelResponse(parts=[TextPart(content=row["content"])]))
     return result
+
+
+def follow_up_text(outcomes: list[tuple], waiting: int) -> str:
+    """What a conversation says after an apply: (summary, status, error) for its
+    changes in applied order, and how many others it drafted still wait. Empty
+    when nothing new happened."""
+    applied = [summary for summary, status, _ in outcomes if status == "applied"]
+    failed = [(s, error) for s, status, error in outcomes if status == "failed"]
+    skipped = sum(1 for _, status, _ in outcomes if status == "not_applied")
+    if not applied and not failed and not skipped:
+        return ""
+    lines = []
+    if len(applied) == 1:
+        lines.append(f"Applied “{applied[0]}”.")
+    elif applied:
+        lines.append(
+            f"Applied {len(applied)} changes:\n\n"
+            + "\n".join(f"- “{s}”" for s in applied)
+        )
+    for summary, error in failed:
+        lines.append(
+            f"“{summary}” was not applied: {error['message']} It is still pending: "
+            "edit or dismiss it, or ask me to draft it again."
+        )
+    if skipped:
+        lines.append(
+            f"{_count(skipped, 'change')} {'was' if skipped == 1 else 'were'} not "
+            "applied because an earlier one failed, and still pending."
+        )
+    if waiting:
+        lines.append(
+            f"{_count(waiting, 'more change')} from this conversation "
+            f"{'is' if waiting == 1 else 'are'} still waiting for you."
+        )
+    return "\n\n".join(lines)
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"

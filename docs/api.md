@@ -1169,6 +1169,12 @@ drafted; API keys get `403 browser_session_required`.
 | POST | `/agent/pending-changes/apply-all` | `{changes: [{id, input?}]}` (1–100); applies them oldest drafted first, each as its own apply, and stops at the first rejection. Returns `{results: [{id, status, result?, error?}]}` in applied order, `status` `applied`, `failed` (with `error.code` and `error.message`) or `not_applied`; failed and not-applied changes stay pending. Any id not in the Entity refuses the whole request with `404 record_not_found`. Resending replays the ones already applied |
 | POST | `/agent/pending-changes/{pending_id}/dismiss` | `{expected_revision}` |
 
+After an apply or Apply all, each active Agent conversation that drafted one of
+the changes gets one agent message saying what happened: which changes applied,
+which failed and why (they stay pending), and how many of its other drafts are
+still waiting. The server writes it from the outcome, without a model call; a
+resent request whose changes were already applied adds nothing.
+
 ## AGENT.md
 
 The Entity's AGENT.md is the owner's standing instructions for agents

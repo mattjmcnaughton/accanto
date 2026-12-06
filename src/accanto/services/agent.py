@@ -21,7 +21,7 @@ import os
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 import structlog
@@ -40,14 +40,17 @@ from pydantic_ai.messages import (
     TextPartDelta,
 )
 from pydantic_ai.run import AgentRunResultEvent
+from sqlalchemy import select
 
 from accanto import telemetry
 from accanto.agents.sidebar import SidebarDeps, ToolRejectedError, build_sidebar_agent
+from accanto.models import agent as agent_models
 from accanto.repositories import agent as conversations
 from accanto.services import agent_keys, agent_settings, agent_skills
 from accanto.services.access import AuthenticatedActor, RejectionError
 from accanto.services.agent_context import (
     entity_day,
+    follow_up_text,
     history,
     sidebar_specs,
     strip_draft,
@@ -570,6 +573,67 @@ class AgentTurns:
                 raise not_found()
             await conversations.archive(session, row["id"])
             return True
+
+    async def follow_up(self, actor, entity_uuid, results, since: datetime) -> None:
+        """After the owner applies Pending changes, add one agent message to each
+        active conversation that drafted them saying what happened.
+
+        results are apply-all's ({id, status, error?}). The text is built here, not
+        by the model: the outcome is already known, and no key pays for it. Only
+        changes resolved since `since` count as applied, so a resent request
+        replays silently. The changes are already applied, so a failure here
+        is logged and the apply response stands.
+        """
+        try:
+            async with self.sessions() as session, session.begin():
+                # The Entity lock orders this after a turn's settle in the same
+                # conversation, so the two never take the same position.
+                _, entity = await authorize(session, actor, entity_uuid, lock=True)
+                ids = [UUID(r["id"]) for r in results]
+                drafted = await conversations.drafted_changes(
+                    session, entity["id"], ids
+                )
+                every = {i for found in drafted.values() for i in found}
+                rows = {
+                    row["uuid"]: row
+                    for row in (
+                        await session.execute(
+                            select(agent_models.pending).where(
+                                agent_models.pending.c.entity_id == entity["id"],
+                                agent_models.pending.c.uuid.in_(every),
+                            )
+                        )
+                    ).mappings()
+                }
+                for conversation_id, found in drafted.items():
+                    outcomes = [
+                        (rows[i]["summary"], r["status"], r.get("error"))
+                        for r in results
+                        if (i := UUID(r["id"])) in found
+                        and i in rows
+                        and (
+                            rows[i]["status"] == "pending"
+                            if r["status"] != "applied"
+                            else rows[i]["resolved_at"] >= since
+                        )
+                    ]
+                    waiting = sum(
+                        1
+                        for i in set(found) - set(ids)
+                        if i in rows and rows[i]["status"] == "pending"
+                    )
+                    text = follow_up_text(outcomes, waiting)
+                    if text:
+                        await conversations.append_reply(
+                            session,
+                            conversation_id,
+                            text,
+                            retention_days=self.config.agent_retention_days,
+                        )
+        except Exception as error:
+            log.warning(
+                "agent_follow_up", outcome="failure", error=type(error).__name__
+            )
 
 
 def _pending_changes(payload) -> list[dict]:
