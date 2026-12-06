@@ -32,6 +32,10 @@ from tests.fakes.openrouter_server import synthetic_key
 from tests.fakes.ynab_server import FAKE_TOKEN
 
 ENTITY = "Synthetic Agent Entity"
+# The fake YNAB plan's "today". Its transactions fall between the 1st and this
+# day, so a real clock changes how many days they span and the inbox's order;
+# early in a month, the row this journey clicks fell outside the stacked list.
+FAKE_YNAB_TODAY = "2026-11-30"
 
 
 def test_agent_journey(tmp_path):
@@ -196,7 +200,16 @@ def test_agent_journey(tmp_path):
     try:
         for command in (
             ["-m", "uvicorn", "tests.oidc_fixture:app", "--port", str(issuer_port)],
-            ["-m", "tests.fakes.ynab_server", "--seed", "7", "--port", str(ynab_port)],
+            [
+                "-m",
+                "tests.fakes.ynab_server",
+                "--seed",
+                "7",
+                "--today",
+                FAKE_YNAB_TODAY,
+                "--port",
+                str(ynab_port),
+            ],  # fmt: skip
             ["-m", "uvicorn", "accanto.app:app", "--port", str(app_port)],
             ["-m", "tests.fakes.openrouter_server", "--port", str(openrouter_port)],
         ):
@@ -273,6 +286,14 @@ def test_agent_journey(tmp_path):
         button("Open Transactions inbox")
         until("document.querySelector('.ix-connect select')?.options.length > 1")
         browser("select", ".ix-connect select", "Fixture household plan")
+        # Import from the fake plan's month. A date field takes typed digits in
+        # the browser's (en-US) order; fill would clear it.
+        start = ".ix-connect input[type=date]"
+        year, month = FAKE_YNAB_TODAY[:4], FAKE_YNAB_TODAY[5:7]
+        browser("focus", start)
+        for key in f"{month}01{year}":
+            browser("press", key)
+        until(f"document.querySelector({start!r}).value === '{year}-{month}-01'")
         button("Connect this budget")
         until("!!document.querySelector('.ix-accounts')")
         for name in ("Example Checking", "Sample Rewards Card"):
@@ -450,8 +471,11 @@ def test_agent_journey(tmp_path):
             "document.activeElement?.getAttribute('aria-label') === 'Search activity'"
         )
         browser("keyboard", "type", "receipt 23.45")
-        until(f"{entries} === 2")
-        assert "2 entries in all months" in text("#main")
+        until(
+            "/2 entries in all months/"
+            ".test(document.querySelector('#main').textContent)"
+        )
+        assert value(entries) == "2"
         browser("keyboard", "type", "1")
         until(f"{entries} === 0")
         browser("press", "Escape")
