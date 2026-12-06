@@ -311,3 +311,181 @@ async def scenario():
         assert (await item("shop-0"))["proposal"] is None
 
     await engine.dispose()
+
+
+def test_proposal_run_sends_payee_history_and_corrections():
+    asyncio.run(history_scenario())
+
+
+async def history_scenario():
+    """Recorded and skipped items with the batch's payees reach the prompt,
+    with the agent's earlier proposal marked accepted or corrected."""
+    import json
+
+    from pydantic_ai.models.function import FunctionModel
+
+    assert URL and URL.rsplit("/", 1)[-1].endswith("_test")
+    engine = create_async_engine(URL, hide_parameters=True)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db, db.begin():
+        user = await db.scalar(
+            insert(m.users)
+            .values(issuer="proposal-history-test", subject=str(uuid4()))
+            .returning(m.users.c.id)
+        )
+        entity, entity_id = (
+            await db.execute(
+                insert(m.entities)
+                .values(owner_id=user, name="Synthetic history Entity", time_zone="UTC")
+                .returning(m.entities.c.uuid, m.entities.c.id)
+            )
+        ).one()
+        key = await issue_key(db, user, "Synthetic history test")
+        await db.execute(
+            insert(a.settings).values(
+                entity_id=entity_id, enabled=True, mode="ask_first"
+            )
+        )
+        source = await db.scalar(
+            insert(st.sources)
+            .values(
+                entity_id=entity_id,
+                kind="ynab",
+                external_ref=f"synthetic-{uuid4()}",
+                name="Synthetic source",
+                start_date=date(2026, 10, 1),
+            )
+            .returning(st.sources.c.id)
+        )
+        groceries = await db.scalar(
+            insert(m.spending_subcategories)
+            .values(entity_id=entity_id, name="Groceries")
+            .returning(m.spending_subcategories.c.uuid)
+        )
+        agent_guess = {
+            "category": "fixed_cost",
+            "assignment": "unassigned",
+            "funding": None,
+            "refund_of": None,
+            "skip": False,
+            "tag_ids": [],
+            "rationale": "Looks recurring.",
+        }
+        agent_right = {
+            **agent_guess,
+            "category": "spending",
+            "assignment": str(groceries),
+            "rationale": "A grocer.",
+        }
+        for ref, day, amount, payee, proposal in [
+            ("grocer-old", date(2026, 10, 3), "-61.00", "Sample Grocer", agent_guess),
+            ("grocer-older", date(2026, 10, 1), "-44.00", "Sample Grocer", agent_right),
+            ("mover", date(2026, 10, 4), "-200.00", "Example Mover", None),
+            ("cafe", date(2026, 10, 5), "-4.00", "Elsewhere Cafe", None),
+            ("grocer-new", date(2026, 11, 2), "-58.00", " sample grocer ", None),
+            ("mover-new", date(2026, 11, 3), "-210.00", "Example Mover", None),
+        ]:
+            await db.execute(
+                insert(st.staged).values(
+                    entity_id=entity_id,
+                    source_id=source,
+                    source_ref=ref,
+                    financial_date=day,
+                    latest=latest(ref, day, amount, payee),
+                    proposal=proposal,
+                    proposed_by_user_id=user if proposal else None,
+                    proposed_interface="agent" if proposal else None,
+                )
+            )
+
+    config = settings.model_copy(
+        update={"agent_model": "stub", "browser_origin": "http://test"}
+    )
+    app = create_app()
+    app.state.auth_settings = config
+
+    async def dependency():
+        async with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_session] = dependency
+    prompts = []
+
+    def capture(messages, info):
+        prompts.append(
+            "".join(
+                str(part.content)
+                for message in messages
+                for part in message.parts
+                if getattr(part, "part_kind", "") == "user-prompt"
+            )
+        )
+        return inbox_proposals._stub(messages, info)
+
+    runner = JobRunner(
+        config,
+        sessions,
+        {
+            inbox_proposals.KIND: inbox_proposals.proposal_step(
+                config, sessions, lambda config, key: FunctionModel(capture)
+            )
+        },
+    )
+    prefix = f"/api/entities/{entity}/inbox"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {key['key']}"},
+    ) as client:
+        items = {
+            i["source_ref"]: i
+            for i in (await client.get(prefix, params={"status": "waiting"})).json()
+        }
+
+        async def act(ref, action, body=None):
+            response = await client.post(
+                f"{prefix}/{items[ref]['id']}/{action}",
+                json={"expected_revision": items[ref]["revision"], **(body or {})},
+                headers={"Idempotency-Key": str(uuid4())},
+            )
+            assert response.status_code == 200, response.text
+
+        # The owner corrects the agent's fixed-cost guess to Groceries.
+        chosen = {"category": "spending", "assignment": str(groceries)}
+        await act("grocer-old", "record", {"completion": chosen})
+        await act("grocer-older", "record", {"completion": chosen})
+        await act("mover", "skip")
+        await act("cafe", "record", {"completion": {"category": "spending"}})
+
+        run = (await client.post(f"{prefix}/proposal-run")).json()["run"]["id"]
+        for _ in range(5):
+            await runner.tick()
+            await runner.registry.join()
+        view = (await client.get(f"{prefix}/proposal-run")).json()
+        assert view["run"]["id"] == run and view["run"]["state"] == "succeeded"
+
+    assert len(prompts) == 1
+    history = json.loads(prompts[0].split("HISTORY:\n", 1)[1].split("\n\n", 1)[0])
+    # Newest first; payees match ignoring case and spaces; Elsewhere Cafe is
+    # not in the batch, so it is left out.
+    assert [(h["payee"]["untrusted"], h["date"]) for h in history] == [
+        ("Example Mover", "2026-10-04"),
+        ("Sample Grocer", "2026-10-03"),
+        ("Sample Grocer", "2026-10-01"),
+    ]
+    mover, corrected, accepted = history
+    assert mover["owner_chose"] == {"skip": True} and "agent" not in mover
+    assert corrected["agent"] == "corrected"
+    assert corrected["agent_proposed"] == {
+        "category": "fixed_cost",
+        "assignment": "unassigned",
+    }
+    assert corrected["owner_chose"] == {
+        "category": "spending",
+        "assignment": str(groceries),
+        "funding": "income",
+        "tag_ids": [],
+    }
+    assert accepted["agent"] == "accepted" and "agent_proposed" not in accepted
+    assert accepted["owner_chose"] == corrected["owner_chose"]
+    await engine.dispose()
