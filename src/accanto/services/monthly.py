@@ -72,9 +72,6 @@ async def authorize(
         if lock:
             query = query.with_for_update()
         entity = (await session.execute(query)).mappings().first()
-        if actor.credential_kind == "oauth" and lock:
-            # A provider may revoke while this request waits for Entity serialization.
-            actor = await revalidate_actor(session, actor, lock=lock)
         # A member (TDD 19) is checked in its own statement, after the Entity
         # lock, so it sees a removal that committed while this request waited.
         # Deleted (TDD 22) is read after the lock too: a write that waited behind
@@ -1492,6 +1489,9 @@ def audit_values(
         else None,
         session_uuid=actor.credential_uuid
         if actor.credential_kind == "session"
+        else None,
+        oauth_grant_uuid=actor.credential_uuid
+        if actor.credential_kind == "oauth"
         else None,
         interface=actor.interface_override or interface or actor.interface,
         operation_uuid=operation_uuid,

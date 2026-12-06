@@ -1,6 +1,7 @@
 import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Connect } from "./features/connect/Connect";
 import { startDiagnostics } from "./lib/bugReport";
 import { beginScreen } from "./lib/screenTiming";
 import { routeTree } from "./routeTree.gen";
@@ -24,7 +25,8 @@ const rootElement = document.getElementById("root");
 if (rootElement) {
   createRoot(rootElement).render(
     <StrictMode>
-      <RouterProvider router={router} />
+      {/* The MCP OAuth consent page has its own address, outside the workspace. */}
+      {window.location.pathname === "/connect" ? <Connect /> : <RouterProvider router={router} />}
     </StrictMode>,
   );
 }

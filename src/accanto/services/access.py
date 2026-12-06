@@ -2,7 +2,6 @@
 
 import hashlib
 import secrets
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -11,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import insert, select, update
 
 from accanto.models import monthly as m
+from accanto.models import oauth
 
 
 class RejectionError(Exception):
@@ -23,12 +23,10 @@ class RejectionError(Exception):
 class AuthenticatedActor:
     user_id: int
     # "schedule": the Entity owner acting through an Entry schedule (TDD 18).
+    # "oauth": a Connected app's access token, accepted only at /mcp.
     credential_kind: Literal["api_key", "session", "oauth", "schedule"]
     credential_uuid: UUID | None
     credential_digest: str = field(repr=False)
-    verify_identity: Callable[[], Awaitable[tuple[str, str]]] | None = field(
-        default=None, repr=False, compare=False
-    )
     # Agent adapters (TDD 03): "mcp" for MCP over an API key, "agent" for the
     # built-in agent and applied Pending changes. Not part of credential identity.
     interface_override: str | None = field(default=None, compare=False)
@@ -64,18 +62,29 @@ def invalid_credential():
     )
 
 
+CREDENTIALS = {
+    "api_key": (m.keys, m.keys.c.digest, None),
+    "session": (m.sessions, m.sessions.c.digest, m.sessions.c.expires_at),
+    "oauth": (
+        oauth.grants,
+        oauth.grants.c.access_digest,
+        oauth.grants.c.access_expires_at,
+    ),
+}
+
+
 async def _resolve(session, digest, kind, *, lock):
-    if kind not in {"api_key", "session"}:
+    if kind not in CREDENTIALS:
         raise invalid_credential()
-    table = m.keys if kind == "api_key" else m.sessions
-    query = select(table).where(table.c.digest == digest)
+    table, digest_column, expires_column = CREDENTIALS[kind]
+    query = select(table).where(digest_column == digest)
     if lock:
         query = query.with_for_update()
     record = (await session.execute(query)).mappings().first()
     # Evaluate expiry after waiting for the lock, not before a concurrent logout.
     if not record or record["revoked_at"] is not None:
         raise invalid_credential()
-    if kind == "session" and record["expires_at"] <= datetime.now(UTC):
+    if expires_column is not None and record[expires_column.name] <= datetime.now(UTC):
         raise invalid_credential()
     return AuthenticatedActor(record["user_id"], kind, record["uuid"], digest)
 
@@ -83,14 +92,16 @@ async def _resolve(session, digest, kind, *, lock):
 async def resolve_stored_credential(session, kind: str, credential_uuid: UUID):
     """The actor for a credential a job run stored by UUID, if it is still valid.
 
-    A background step re-checks the session or API key that started its run
-    (TDD 12), so signing out or revoking the key stops the run at its next step.
+    A background step re-checks the session, API key or Connected app that started
+    its run (TDD 12), so signing out, revoking the key or disconnecting the app
+    stops the run at its next step. A Connected app is found by its grant, so a
+    token refresh between steps does not stop it.
     """
-    if kind not in {"api_key", "session"}:
+    if kind not in CREDENTIALS:
         raise invalid_credential()
-    table = m.keys if kind == "api_key" else m.sessions
+    table, digest_column, _ = CREDENTIALS[kind]
     digest = await session.scalar(
-        select(table.c.digest).where(table.c.uuid == credential_uuid)
+        select(digest_column).where(table.c.uuid == credential_uuid)
     )
     if digest is None:
         raise invalid_credential()
@@ -110,13 +121,6 @@ async def revalidate_actor(session, actor: str | AuthenticatedActor, *, lock):
         return await resolve_actor(session, actor, lock=lock)
     if actor.credential_kind == "schedule":
         return actor
-    if actor.credential_kind == "oauth":
-        if actor.verify_identity is None:
-            raise invalid_credential()
-        current = await resolve_oauth_actor(session, actor.verify_identity)
-        if current.user_id != actor.user_id:
-            raise invalid_credential()
-        return current
     current = await _resolve(
         session, actor.credential_digest, actor.credential_kind, lock=lock
     )
@@ -137,25 +141,6 @@ async def lock_user(session, user_id: int) -> None:
         .where(m.users.c.id == user_id)
         .with_for_update(key_share=True)
     )
-
-
-async def resolve_oauth_actor(session, verify_identity):
-    """Revalidate the external token and resolve only a provisioned exact identity.
-
-    Caller owns the transaction. Never create a User or infer identity from email.
-    This callback is intentionally narrow and independent of MCP/HTTP libraries.
-    """
-    issuer, subject = await verify_identity()
-    user_id = await session.scalar(
-        select(m.users.c.id).where(
-            m.users.c.issuer == issuer, m.users.c.subject == subject
-        )
-    )
-    if user_id is None:
-        raise RejectionError(
-            "identity_setup_required", "An operator must provision this identity.", 403
-        )
-    return AuthenticatedActor(user_id, "oauth", None, "", verify_identity)
 
 
 async def issue_session(session, user_id: int):

@@ -355,6 +355,8 @@ audit = table(
     Column("actor_id", ForeignKey("app_user.id"), nullable=False),
     Column("api_key_uuid", Uuid),
     Column("session_uuid", Uuid),
+    # The Connected app (models.oauth.grants) a change was made through.
+    Column("oauth_grant_uuid", Uuid),
     Column("interface", String, nullable=False),
     Column("operation_uuid", Uuid, nullable=False),
     Column("record_type", String, nullable=False),

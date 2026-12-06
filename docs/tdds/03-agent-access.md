@@ -215,9 +215,10 @@ with `created_by_interface=mcp` on the pending row.
 - `mcp_auth.APIKeyVerifier` resolves `Bearer <key>` through
   `access.resolve_actor(session, token, "api_key")` on every call, then applies
   the interface override. Revocation is immediate.
-- The existing OAuth verifier and introspection settings are left in place but
-  not mounted in v1; hosted OAuth is a later TDD (it will drop introspection, as
-  the MCP design proposes, because Auth0 has none).
+- The external OAuth verifier and introspection settings were later removed:
+  hosted MCP OAuth (2026-12) makes Accanto its own authorization server, and
+  `mcp_auth.MCPCredentialVerifier` accepts API keys and Connected app access
+  tokens at `/mcp` (see `docs/api.md`, Hosted MCP OAuth).
 - Server instructions: catalog purpose, the untrusted-content rule, call
   `get_context` first, money is decimal strings, `null` is unknown, reuse the
   idempotency key on retry, reload on `stale_revision`.

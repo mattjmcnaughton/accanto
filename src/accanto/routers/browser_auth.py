@@ -22,6 +22,9 @@ router = APIRouter(prefix="/api/auth", tags=["browser authentication"])
 LOGIN_COOKIE = "accanto_login"
 # The browser's time zone, for an Entity created at this sign-in. Not a secret.
 ZONE_COOKIE = "accanto_login_zone"
+# Set by ?next=connect: return to the MCP OAuth consent page after sign-in. A
+# fixed value, so sign-in can never become an open redirect.
+RETURN_COOKIE = "accanto_login_return"
 
 
 def no_store(response):
@@ -58,6 +61,12 @@ async def login(request: Request, session: Session):
     set_cookie(
         response, ZONE_COOKIE, sign_in_time_zone(request.query_params.get("tz")), 600
     )
+    if request.query_params.get("next") == "connect":
+        set_cookie(response, RETURN_COOKIE, "connect", 600)
+    else:
+        response.delete_cookie(
+            RETURN_COOKIE, secure=True, httponly=True, samesite="lax", path="/"
+        )
     return response
 
 
@@ -97,14 +106,16 @@ async def callback(request: Request, session: Session):
         if error.code != "identity_not_admitted":
             raise
         return no_store(RedirectResponse("/?refused=not_invited", status_code=303))
-    response = no_store(RedirectResponse("/", status_code=303))
+    target = "/connect" if request.cookies.get(RETURN_COOKIE) == "connect" else "/"
+    response = no_store(RedirectResponse(target, status_code=303))
     set_cookie(response, SESSION_COOKIE, issued["token"], 12 * 60 * 60)
     response.delete_cookie(
         LOGIN_COOKIE, secure=True, httponly=True, samesite="lax", path="/"
     )
-    response.delete_cookie(
-        ZONE_COOKIE, secure=True, httponly=True, samesite="lax", path="/"
-    )
+    for name in (ZONE_COOKIE, RETURN_COOKIE):
+        response.delete_cookie(
+            name, secure=True, httponly=True, samesite="lax", path="/"
+        )
     return response
 
 

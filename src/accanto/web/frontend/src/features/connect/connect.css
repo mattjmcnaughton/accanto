@@ -1,0 +1,128 @@
+/* /connect: MCP OAuth consent, on the sign-in shell and the shared kit. */
+.cn {
+  background: radial-gradient(60rem 28rem at 50% -10rem, var(--wash), transparent 70%), var(--bg);
+}
+.cn .signin-card.cn-card {
+  width: min(460px, 100%);
+  gap: 14px;
+  box-shadow: 0 24px 60px -30px rgb(8 20 16 / 0.28);
+}
+.cn-card .h1 {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.cn-card .sub {
+  margin-top: -6px;
+  overflow-wrap: anywhere;
+}
+.cn-name {
+  color: var(--brand);
+}
+.cn-pair {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-bottom: 4px;
+}
+.cn-tile {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.cn-app {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 650;
+}
+.cn-us {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.cn-us .mark {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+.cn-link {
+  width: 40px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--c-free) 0 6px, transparent 6px 10px);
+}
+.cn-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 14px;
+  color: var(--ink);
+}
+.cn-list li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  align-items: start;
+  line-height: 1.4;
+}
+.cn-list li.cn-not {
+  color: var(--ink2);
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.cn-yes,
+.cn-no {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.cn-yes {
+  background: var(--good-bg);
+  color: var(--good);
+}
+.cn-no {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.cn-yes .ico,
+.cn-no .ico {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.2;
+}
+.cn-trust {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+.cn-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.cn-actions .btn {
+  flex: 1;
+  justify-content: center;
+  min-height: 40px;
+}
+@media (max-width: 480px) {
+  .cn .signin-card.cn-card {
+    padding: 22px 18px;
+  }
+  .cn-actions {
+    flex-direction: column-reverse;
+  }
+}
