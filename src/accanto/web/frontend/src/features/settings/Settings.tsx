@@ -7,6 +7,7 @@ import { AgentSettings } from "../agent/AgentSettings";
 import { ModelKey } from "../agent/ModelKey";
 import { BugReports } from "../bugReport/BugReports";
 import { ApiKeys } from "./ApiKeys";
+import { ConnectedApps } from "./ConnectedApps";
 import { DeleteEntity } from "./DeleteEntity";
 import { EntityMembers } from "./Members";
 import { Notifications } from "./Notifications";
@@ -242,6 +243,7 @@ export function Settings(p: SettingsProps) {
         <TransactionProviderSettings {...p} />
       )}
       <ApiKeys credentials={p.credentials} disabled={p.busy} />
+      <ConnectedApps credentials={() => p.credentials()} disabled={p.busy} />
       {p.reportBug && <BugReports credentials={() => p.credentials()} disabled={p.busy} />}
       {p.entity.role !== "member" && (
         <DeleteEntity

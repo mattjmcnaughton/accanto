@@ -24,13 +24,9 @@ class Settings(BaseSettings):
     # across everyone. Past it the form answers 429.
     access_requests_per_hour: int = 100
 
-    mcp_resource_url: str = ""
-    mcp_issuer: str = ""
-    mcp_jwks_uri: str = ""
-    mcp_introspection_url: str = ""
-    mcp_introspection_client_id: str = ""
-    mcp_introspection_client_secret: SecretStr = SecretStr("")
-    mcp_allowed_emails: list[str] = []
+    # Hosted MCP OAuth (services/oauth.py): new client registrations accepted
+    # per hour, across everyone. Registration needs no sign-in; past it, 429.
+    oauth_registrations_per_hour: int = 100
 
     # Fernet key that encrypts Transaction source tokens at rest (decision T1).
     # Generate with `uv run python -c "from cryptography.fernet import Fernet;

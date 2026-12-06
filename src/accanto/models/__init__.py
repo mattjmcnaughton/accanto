@@ -8,6 +8,7 @@ from accanto.models import jobs as jobs
 from accanto.models import money_system as money_system
 from accanto.models import monthly as monthly
 from accanto.models import notifications as notifications
+from accanto.models import oauth as oauth
 from accanto.models import refunds as refunds
 from accanto.models import routines as routines
 from accanto.models import schedules as schedules

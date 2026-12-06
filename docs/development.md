@@ -315,19 +315,27 @@ revocation reconciliation. Never reset a populated database for readiness.
 The main application serves MCP at `/mcp` on its own origin (Streamable HTTP,
 stateless, JSON responses, `Cache-Control: no-store`, no CORS). It offers the
 agent tool catalog in `services/tools.py`, not a mirror of the REST API, and
-authenticates with the owner's API keys as `Authorization: Bearer <key>`.
-Every call resolves the key again, so revocation denies the next call; browser
-cookies alone get 401. Writes are audited with interface `mcp`, and the Entity's
+authenticates with an API key or a Connected app's OAuth access token as
+`Authorization: Bearer <token>`. Every call resolves the credential again, so
+revoking a key or disconnecting an app denies the next call; browser cookies
+alone get 401, with a `WWW-Authenticate` challenge that points clients at OAuth
+discovery. Writes are audited with interface `mcp`, and the Entity's
 Agent mode decides whether they run or become Pending changes. Client setup for
 Claude Code, Codex and Amp is in [MCP clients](technical/mcp-clients.md).
 
 Keep Uvicorn access logs disabled and do not enable FastMCP argument tracing or
 HTTP body logging: tool arguments carry financial values. Tool errors carry only
-fixed codes and messages, never input values. The earlier OAuth resource-server
-design ([MVP-022 contract](technical/mcp-contract-proposal.md)) is superseded for
-v1; `mcp_auth.MCPTokenVerifier` stays for the later hosted-OAuth phase but is not
-mounted. `tests/integration/test_mcp.py` exercises `/mcp` against real
-PostgreSQL; it does not establish compatibility with any hosted client.
+fixed codes and messages, never input values. Hosted MCP OAuth makes Accanto
+its own authorization server (`services/oauth.py`, `routers/oauth.py`); the
+earlier external resource-server design ([MVP-022
+contract](technical/mcp-contract-proposal.md)) and its unmounted verifier are
+removed. `tests/integration/test_mcp.py` and `test_mcp_oauth.py` exercise
+`/mcp` and the OAuth flow against real PostgreSQL; they do not establish
+compatibility with any hosted client.
+
+To try the OAuth flow locally, run the synthetic demo below, then register a
+client with `POST /oauth/register` and open its `/oauth/authorize` URL in the
+signed-in browser. The consent page is `/connect`.
 
 ## Built-in agent (TDD 03)
 

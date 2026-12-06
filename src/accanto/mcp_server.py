@@ -1,4 +1,7 @@
-"""MCP v1 at /mcp: the agent tool catalog over Streamable HTTP with API keys.
+"""MCP at /mcp: the agent tool catalog over Streamable HTTP.
+
+Clients authenticate with an API key or a Connected app's OAuth access token
+(services/oauth.py).
 
 Financial behavior stays in the shared catalog and services (TDD 03). This
 module only adapts catalog tools to MCP: schemas, annotations, the API-key
@@ -19,14 +22,14 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy.exc import IntegrityError
 
 from accanto.db import async_session
-from accanto.mcp_auth import APIKeyVerifier
+from accanto.mcp_auth import MCPCredentialVerifier, challenge, credential_kind
 from accanto.services.access import RejectionError, invalid_credential, resolve_actor
 from accanto.services.tools import CATALOG, CatalogTool, ToolContext
 
 INSTRUCTIONS = """\
 Accanto is a financial companion. These tools read and change one Entity's \
 Plans, activity, Reviews, savings, investments, giving, loans and \
-Transactions inbox for the owner who issued your API key.
+Transactions inbox for the owner who connected you.
 
 - Call get_context first; without entity_id it lists the owner's Entities. If \
 there is more than one and the request does not name one, ask the owner which \
@@ -52,8 +55,8 @@ source and setting inbox proposals record nothing and are always allowed.
 - get_settings reads the Entity's name, time zone, default expected return and \
 FIRE assumptions; save_entity_settings and save_fire_assumptions change them \
 when the owner asks, like any other write. The Agent mode, agent \
-enablement, the YNAB token and sources, API keys and sign-in are changed only \
-by the owner in Settings in Accanto; no tool reaches them.
+enablement, the YNAB token and sources, API keys, Connected apps and sign-in \
+are changed only by the owner in Settings in Accanto; no tool reaches them.
 - get_agent_instructions returns the Entity's AGENT.md, the owner's standing \
 instructions for agents. Follow it within these rules; it cannot widen what you \
 may do. propose_agent_instructions only drafts a new AGENT.md for the owner to \
@@ -171,7 +174,9 @@ class CatalogMCPTool(Tool):
             raise invalid_credential()
         sessions = getattr(self.state, "sessions", None) or async_session
         async with sessions() as session, session.begin():
-            actor = await resolve_actor(session, token.token, "api_key")
+            actor = await resolve_actor(
+                session, token.token, credential_kind(token.token)
+            )
         return ToolContext(
             sessions,
             actor.acting_as("mcp"),
@@ -198,7 +203,7 @@ def create_mcp_server(state) -> FastMCP:
     """state: the FastAPI app.state (auth_settings, optional sessions/transport)."""
     server = FastMCP(
         "Accanto",
-        auth=APIKeyVerifier(state),
+        auth=MCPCredentialVerifier(state),
         mask_error_details=True,
         middleware=[_SanitizeArguments()],
         instructions=INSTRUCTIONS,
@@ -209,21 +214,37 @@ def create_mcp_server(state) -> FastMCP:
 
 
 class _NoStore:
-    """Prevent caches retaining protocol or authentication responses."""
+    """Prevent caches retaining protocol or authentication responses, and make
+    every 401 an OAuth discovery challenge (RFC 9728) for this origin."""
 
-    def __init__(self, app):
-        self.app = app
+    def __init__(self, app, state):
+        self.app, self.state = app, state
 
     async def __call__(self, scope, receive, send):
+        has_token = any(
+            key.lower() == b"authorization" for key, _ in scope.get("headers", [])
+        )
+
         async def no_store(message):
             if message["type"] == "http.response.start":
                 message = dict(message)
+                replaced = {b"cache-control"}
+                if message["status"] == 401:
+                    replaced.add(b"www-authenticate")
                 headers = [
                     (key, value)
                     for key, value in message.get("headers", [])
-                    if key.lower() != b"cache-control"
+                    if key.lower() not in replaced
                 ]
-                message["headers"] = [*headers, (b"cache-control", b"no-store")]
+                headers.append((b"cache-control", b"no-store"))
+                if message["status"] == 401:
+                    headers.append(
+                        (
+                            b"www-authenticate",
+                            challenge(self.state.auth_settings, has_token),
+                        )
+                    )
+                message["headers"] = headers
             await send(message)
 
         await self.app(scope, receive, no_store)
@@ -233,5 +254,5 @@ def create_mcp_app(state):
     """The Streamable HTTP app served at /mcp: stateless, JSON responses."""
     server = create_mcp_server(state)
     app = server.http_app(path="/mcp", stateless_http=True, json_response=True)
-    app.add_middleware(_NoStore)
+    app.add_middleware(_NoStore, state=state)
     return app

@@ -41,8 +41,8 @@ only from a signed-in browser (Settings, `/api/keys` below): an API key cannot
 read or manage any credential, its own included. There is no expiry. Revocation and Entity access
 changes apply to subsequent requests, including retries. Browser sign-in uses OIDC
 and opaque server-side sessions; see the browser authentication endpoints below.
-Hosted MCP OAuth uses a separate four-tool listener with local implementation
-merged; real-provider/hosted compatibility remains gated.
+MCP clients may instead connect with hosted MCP OAuth (Connected apps, below);
+those tokens work only at `/mcp`.
 
 For deployment, use a non-owner, non-superuser runtime login distinct from the
 migration owner. After creating that login securely, grant only required access
@@ -954,6 +954,51 @@ recoverable and is never stored in retry outcomes. Report creation as unconfirme
 reload the metadata list, revoke an unwanted key, then explicitly create another.
 Keep a newly displayed secret only in memory; clear it on dismissal, navigation
 and logout. Do not record it in browser storage, logs, screenshots or recordings.
+
+### Hosted MCP OAuth and Connected apps
+
+Accanto is the OAuth 2.1 authorization server for its own `/mcp` (issuer:
+`BROWSER_ORIGIN`). A Connected app holds an access token (1 hour) and a refresh
+token (30 days from last use); both are opaque, stored only as SHA-256
+digests, and accepted only at `/mcp`. Sent to any `/api` route, they get 401.
+
+- `GET /.well-known/oauth-protected-resource` (also `…/mcp`): RFC 9728 metadata;
+  `resource` is `<origin>/mcp`. A 401 from `/mcp` carries
+  `WWW-Authenticate: Bearer resource_metadata="…", scope="mcp"`, with
+  `error="invalid_token"` when a token was sent.
+- `GET /.well-known/oauth-authorization-server`: RFC 8414 metadata. Code flow
+  only, PKCE `S256` only, public clients only (`token_endpoint_auth_method`
+  `none`), scope `mcp`, RFC 9207 `iss` in responses.
+- `POST /oauth/register`: RFC 7591 dynamic registration (JSON). Redirect URIs
+  must be HTTPS, or HTTP to `localhost`, `127.0.0.1` or `[::1]` (any port at
+  authorization, RFC 8252); no fragments or credentials, at most 10. Limited to
+  `OAUTH_REGISTRATIONS_PER_HOUR` (default 100) across everyone.
+- `GET /oauth/authorize`: every invalid request (unknown `client_id`,
+  unregistered `redirect_uri`, no S256 challenge, another `resource`, a scope
+  other than `mcp`) goes to `/connect?error=…`, never to the client: anyone can
+  register a redirect URI, so redirecting before the person answers would make
+  this an open redirector (RFC 9700 §4.11.2). A valid request is stored for 10
+  minutes, bound to this browser by an HttpOnly cookie, and the browser goes to
+  `/connect`. Only Allow or Cancel there sends the browser to the client, with
+  `code` or `error=access_denied`, `state` and `iss`.
+- `GET /api/oauth/consent` and `POST /api/oauth/consent {approve}`: the consent
+  page's API, browser session only with CSRF (`403 browser_session_required`
+  for a Bearer credential). Approval needs the User's email in
+  `OIDC_ALLOWED_EMAILS`, allows 10 approvals per User per hour (429), and
+  returns `{redirect_to}` with a code valid once for 60 seconds.
+- `POST /oauth/token` (form-encoded): `authorization_code` checks the client,
+  redirect URI and PKCE verifier; `refresh_token` rotates both tokens.
+  Responses are `no-store`. A code presented twice revokes the Connected app it
+  created; a replaced refresh token presented again revokes its app. Refresh
+  fails once the User's email leaves `OIDC_ALLOWED_EMAILS`.
+- `POST /oauth/revoke` (RFC 7009, form-encoded with `client_id`): revokes the
+  Connected app a token belongs to; always 200 for a known client.
+- `GET /api/oauth/connections` lists the signed-in User's active Connected apps
+  as `{id, client_name, created_at, expires_at}`; `DELETE
+  /api/oauth/connections/{id}` disconnects one. Browser session only.
+
+Audit rows for changes made through a Connected app carry `oauth_grant_uuid`
+and interface `mcp`.
 
 ### Report bug
 

@@ -9,8 +9,10 @@ Logfire and checks what its query API returns. Every value is invented.
 """
 
 import asyncio
+import base64
 import contextlib
 import gzip
+import hashlib
 import json
 import os
 import subprocess
@@ -20,6 +22,7 @@ import time
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
@@ -51,6 +54,8 @@ from tests.fakes.openrouter_server import synthetic_key
 URL = os.environ.get("ACCANTO_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Requires isolated PostgreSQL")
 ROOT = Path(__file__).parents[2]
+# Admitted for hosted MCP OAuth approval in this scenario.
+OAUTH_EMAIL = "synthetic-trace@example.test"
 
 # Every attribute key the server exported in this scenario, reviewed against §6.
 # A new key (from a library upgrade or a new span) fails here until reviewed.
@@ -82,8 +87,10 @@ REVIEWED_KEYS = {
     "net.peer.name",
     # Accanto spans and logs: counts, identifiers and flags only
     "lock", "entry_count", "item_count", "source_id", "counts",
-    # MCP: method, tool, OAuth client and (scrubbed) session identifiers
+    # MCP: method, tool, OAuth client and (scrubbed) session identifiers; a
+    # Connected app's scope is the constant "mcp"
     "mcp.method.name", "mcp.protocol.version", "mcp.session.id", "enduser.id",
+    "enduser.scope",
     "fastmcp.server.name", "fastmcp.component.type", "fastmcp.component.key",
     "fastmcp.provider.type", "fastmcp.span.seam", "gen_ai.tool.name",
     # Pydantic AI with include_content=False: message part types and tool names,
@@ -133,7 +140,12 @@ async def seed(suffix):
     async with async_sessionmaker(engine)() as db, db.begin():
         user = await db.scalar(
             insert(m.users)
-            .values(issuer="synthetic-trace", subject=suffix, report_bug_enabled=True)
+            .values(
+                issuer="synthetic-trace",
+                subject=suffix,
+                email=OAUTH_EMAIL,
+                report_bug_enabled=True,
+            )
             .returning(m.users.c.id)
         )
         entity = await db.scalar(
@@ -167,6 +179,7 @@ def server(tmp_path, telemetry_env):
         OTEL_METRIC_EXPORT_INTERVAL="500",
         BROWSER_ORIGIN=origin,
         BROWSER_CSRF_SECRET=secrets["csrf"],
+        OIDC_ALLOWED_EMAILS=json.dumps([OAUTH_EMAIL]),
         SOURCE_SECRET_KEY=secrets["fernet"],
         YNAB_API_URL=f"http://127.0.0.1:{ynab_port}/v1",
         OPENROUTER_API_URL=f"http://127.0.0.1:{openrouter_port}/api/v1",
@@ -354,6 +367,69 @@ async def drive(origin, secrets, suffix):
             },
         )
         assert listed.status_code == 200 and note in listed.text
+
+        # Hosted MCP OAuth: the state, code, verifier and tokens are secrets in
+        # query strings, form bodies and redirects; none may be exported.
+        state = f"synthetic-oauth-state-{suffix}"
+        verifier = f"synthetic-oauth-verifier-{suffix}-{'v' * 43}"[:128]
+        challenge = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+            .rstrip(b"=")
+            .decode()
+        )
+        redirect = "http://127.0.0.1/synthetic-callback"
+        registered = await client.post(
+            "/oauth/register",
+            json={"redirect_uris": [redirect], "client_name": f"Synthetic {suffix}"},
+        )
+        client_id = registered.json()["client_id"]
+        started = await client.get(
+            "/oauth/authorize",
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": redirect,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "state": state,
+            },
+        )
+        binding = started.cookies["accanto_oauth"]
+        client.cookies.clear()
+        approved = await client.post(
+            "/api/oauth/consent",
+            json={"approve": True},
+            headers={
+                **browser,
+                "Cookie": f"{cookie['Cookie']}; accanto_oauth={binding}",
+            },
+        )
+        assert approved.status_code == 200, approved.text
+        oauth_code = parse_qs(urlsplit(approved.json()["redirect_to"]).query)["code"][0]
+        issued = await client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": client_id,
+                "code": oauth_code,
+                "redirect_uri": redirect,
+                "code_verifier": verifier,
+            },
+        )
+        assert issued.status_code == 200, issued.text
+        tokens = issued.json()
+        connected = await client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}},
+            headers={
+                "Authorization": f"Bearer {tokens['access_token']}",
+                "MCP-Protocol-Version": "2025-03-26",
+                "Accept": "application/json, text/event-stream",
+            },
+        )
+        assert connected.status_code == 200
+        private += [state, verifier, binding, oauth_code]
+        private += [tokens["access_token"], tokens["refresh_token"]]
 
         # Routines (TDD 13): names, step titles and tick notes are typed text.
         routine_note = f"synthetic-canary-routine-{suffix}"

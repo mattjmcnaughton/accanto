@@ -5457,6 +5457,22 @@ export const reviews: Record<string, ReviewResult> = {
   },
 } as unknown as Record<string, ReviewResult>;
 
+/** Synthetic MCP clients connected with OAuth. */
+export const connectedApps = [
+  {
+    id: "00000000-0000-4000-8000-0000000000c1",
+    client_name: "Claude",
+    created_at: "2026-11-20T15:04:00Z",
+    expires_at: "2026-12-30T09:12:00Z",
+  },
+  {
+    id: "00000000-0000-4000-8000-0000000000c2",
+    client_name: "Synthetic research agent",
+    created_at: "2026-11-28T18:40:00Z",
+    expires_at: "2026-12-28T18:40:00Z",
+  },
+];
+
 export const apiKeys: Array<{
   id: string;
   name: string;

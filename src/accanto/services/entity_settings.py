@@ -94,6 +94,9 @@ async def create_entity(session, actor, request_key: str, payload: dict):
                 session_uuid=current.credential_uuid
                 if current.credential_kind == "session"
                 else None,
+                oauth_grant_uuid=current.credential_uuid
+                if current.credential_kind == "oauth"
+                else None,
                 interface=current.interface,
                 operation_uuid=uuid4(),
                 record_type=m.entities.name,

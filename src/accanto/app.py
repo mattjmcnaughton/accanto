@@ -28,6 +28,7 @@ from accanto.routers import (
     money_system,
     monthly,
     notifications,
+    oauth,
     projections,
     routines,
     savings,
@@ -155,6 +156,12 @@ def create_app() -> FastAPI:
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path.rstrip("/") == oauth.CONSENT_PAGE:
+            # Approving a Connected app must never happen inside another site's frame.
+            response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     @app.exception_handler(RejectionError)
@@ -206,9 +213,10 @@ def create_app() -> FastAPI:
     app.include_router(sources.provider_router)
     app.include_router(agent.router)
     app.include_router(agent_keys.router)
+    app.include_router(oauth.router)
 
-    # MCP v1 at /mcp (TDD 03), dispatched before routing so the SPA never
-    # answers it. API keys only; see docs/technical/mcp-clients.md.
+    # MCP at /mcp (TDD 03), dispatched before routing so the SPA never answers
+    # it. API keys or Connected apps; see docs/technical/mcp-clients.md.
     app.state.mcp = LazyMCP(app.state)
     app.add_middleware(MountMCP, mcp=app.state.mcp)
 

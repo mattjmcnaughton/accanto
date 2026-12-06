@@ -34,7 +34,7 @@ afterEach(() => {
 });
 it("submits loaded revision and preserves attempted settings through refreshed records", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
-    json(String(path).endsWith("/keys") ? [] : { ...entity, revision: 4 }),
+    json(/\/(keys|connections)$/.test(String(path)) ? [] : { ...entity, revision: 4 }),
   );
   const p = props();
   const view = render(<Settings {...p} />);
@@ -61,7 +61,7 @@ it("clears a one-time secret on dismiss and navigation", async () => {
     json(
       init?.method === "POST"
         ? { id: "key", name: "Script", key: "deliberately-synthetic-secret" }
-        : String(path).endsWith("/keys")
+        : /\/(keys|connections)$/.test(String(path))
           ? []
           : { ...entity, revision: 1 },
     ),
@@ -81,7 +81,7 @@ it("clears a one-time secret on dismiss and navigation", async () => {
 });
 it("saves settings with Ctrl+S only from the Entity form", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
-    json(String(path).endsWith("/keys") ? [] : { ...entity, revision: 2 }),
+    json(/\/(keys|connections)$/.test(String(path)) ? [] : { ...entity, revision: 2 }),
   );
   const p = props();
   render(<Settings {...p} />);
@@ -98,7 +98,7 @@ it("revokes a key only after confirmation; Escape cancels and restores focus", a
       return json({});
     }
     return json(
-      String(path).endsWith("/keys")
+      /\/(keys|connections)$/.test(String(path))
         ? [
             { id: "k1", name: "Nightly", created_at: "2026-10-01T12:00:00Z", revoked_at: null },
             { id: "k2", name: "Backup", created_at: "2026-10-02T12:00:00Z", revoked_at: null },
@@ -126,7 +126,7 @@ it("keeps a new shown-once secret when a revoke is started and cancelled", async
     json(
       init?.method === "POST"
         ? { id: "key", name: "Script", key: "deliberately-synthetic-secret" }
-        : String(path).endsWith("/keys")
+        : /\/(keys|connections)$/.test(String(path))
           ? [{ id: "k1", name: "Nightly", created_at: "2026-10-01T12:00:00Z", revoked_at: null }]
           : { ...entity, revision: 1 },
     ),
@@ -147,7 +147,7 @@ it("does not automatically retry uncertain issuance", async () => {
       creates++;
       throw new TypeError("network");
     }
-    return json(String(path).endsWith("/keys") ? [] : { ...entity, revision: 1 });
+    return json(/\/(keys|connections)$/.test(String(path)) ? [] : { ...entity, revision: 1 });
   });
   render(<Settings {...props()} />);
   fireEvent.change(await screen.findByLabelText("New key name"), { target: { value: "Script" } });
@@ -163,7 +163,7 @@ it("ignores a secret response after the screen is concealed", async () => {
       ? new Promise<Response>((r) => {
           resolve = r;
         })
-      : json(String(path).endsWith("/keys") ? [] : { ...entity, revision: 1 }),
+      : json(/\/(keys|connections)$/.test(String(path)) ? [] : { ...entity, revision: 1 }),
   );
   const p = props();
   const view = render(<Settings {...p} />);
@@ -328,7 +328,7 @@ it("lets the owner add by email and remove a member, and a member only leave", a
       if (method === "DELETE") return json({ role: "owner", members: [owner] });
       return json({ role: "owner", members: [owner] });
     }
-    return json(String(path).endsWith("/keys") ? [] : { ...entity, revision: 1 });
+    return json(/\/(keys|connections)$/.test(String(path)) ? [] : { ...entity, revision: 1 });
   });
   const view = render(<Settings {...props()} />);
   expect(await screen.findByText("owner@example.test")).toBeInTheDocument();
@@ -368,7 +368,7 @@ it("lets the owner add by email and remove a member, and a member only leave", a
         ],
       });
     }
-    return json(String(path).endsWith("/keys") ? [] : { ...entity, revision: 1 });
+    return json(/\/(keys|connections)$/.test(String(path)) ? [] : { ...entity, revision: 1 });
   });
   const assign = vi.fn();
   vi.stubGlobal("location", { ...window.location, assign });
@@ -392,7 +392,7 @@ it("deletes the Entity only once its owner types its exact name, then starts aga
       return json({ deleted: true, id: "entity" });
     }
     if (String(path).includes("/members")) return json({ role: "owner", members: [] });
-    return json(String(path).endsWith("/keys") ? [] : { ...entity, revision: 1 });
+    return json(/\/(keys|connections)$/.test(String(path)) ? [] : { ...entity, revision: 1 });
   });
   const assign = vi.fn();
   vi.stubGlobal("location", { ...window.location, assign });
@@ -422,7 +422,7 @@ it("keeps everything about Vicino in one Agent section: settings, model key, the
     if (url.endsWith("/agent/skills")) return json([]);
     if (url.endsWith("/api/agent-key"))
       return json({ source: "own", hint: "7f3a", limit_usd: null, limit_reset: null });
-    if (url.endsWith("/keys")) return json([]);
+    if (/\/(keys|connections)$/.test(url)) return json([]);
     return json({ ...entity, revision: 1 });
   });
   render(<Settings {...props()} />);
@@ -433,4 +433,36 @@ it("keeps everything about Vicino in one Agent section: settings, model key, the
   );
   for (let i = 1; i < order.length; i++)
     expect(order[i - 1].compareDocumentPosition(order[i])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+it("disconnects a Connected app only after confirmation", async () => {
+  const deletes: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const url = String(path);
+    if (init?.method === "DELETE") {
+      deletes.push(url);
+      return json({ id: "g1", disconnected: true });
+    }
+    if (url.endsWith("/connections"))
+      return json(
+        deletes.length
+          ? []
+          : [
+              {
+                id: "g1",
+                client_name: "Synthetic AI",
+                created_at: "2026-11-20T12:00:00Z",
+                expires_at: "2026-12-20T12:00:00Z",
+              },
+            ],
+      );
+    if (url.endsWith("/keys")) return json([]);
+    return json({ ...entity, revision: 1 });
+  });
+  render(<Settings {...props()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Disconnect Synthetic AI" }));
+  expect(deletes).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  await screen.findByText("Synthetic AI disconnected.");
+  expect(deletes).toEqual(["/api/oauth/connections/g1"]);
+  expect(await screen.findByText(/No apps connected/)).toBeInTheDocument();
 });

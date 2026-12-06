@@ -83,11 +83,11 @@ async def start_run(
         actor, entity = await authorize(session, actor, entity_uuid, lock=True)
         # The starter's own or provisioned key pays for the run (TDD 24).
         await agent_keys.model_key(session, actor.user_id, config)
-        # Steps re-check this credential by UUID; OAuth (MCP) has none to store.
-        if actor.credential_kind not in {"session", "api_key"}:
+        # Steps re-check this credential by UUID; a schedule has none to store.
+        if actor.credential_kind not in {"session", "api_key", "oauth"}:
             raise RejectionError(
                 "proposal_run_credential",
-                "Start a proposal run from Accanto or with an API key.",
+                "Start a proposal run from Accanto or a connected agent.",
                 403,
             )
         blocked = await _settings_allow(session, entity["id"])

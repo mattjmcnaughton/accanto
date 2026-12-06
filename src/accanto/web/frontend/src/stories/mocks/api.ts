@@ -33,6 +33,7 @@ const resources = {
   session: { path: "/api/auth/session", loaded: data.session, empty: data.session },
   settings: { path: `${entity}/settings`, loaded: data.settings, empty: data.settings },
   apiKeys: { path: "/api/keys", loaded: data.apiKeys, empty: [] },
+  connectedApps: { path: "/api/oauth/connections", loaded: data.connectedApps, empty: [] },
   bugReports: { path: "/api/bug-reports", loaded: data.bugReports, empty: [] },
   agentSettings: {
     path: `${entity}/agent/settings`,
@@ -184,10 +185,13 @@ function activityPages(choice: State | unknown) {
   });
 }
 
-// Screens save through the `save` prop, so only Settings' API keys write through fetch.
+// Screens save through the `save` prop, so only Settings' credentials write through fetch.
 const writes = [
   http.post("/api/keys", () => HttpResponse.json({ key: "acc_synthetic_storybook_key" })),
   http.delete("/api/keys/:id", () => new HttpResponse(null, { status: 204 })),
+  http.delete("/api/oauth/connections/:id", ({ params }) =>
+    HttpResponse.json({ id: params.id, disconnected: true }),
+  ),
   http.post("/api/bug-reports", async () => {
     await delay(300);
     return HttpResponse.json({ ...data.bugReports[0], id: "8d4c3f5b-0e6a-4b9d-8f1e-4a5b6c7d8e9f" });

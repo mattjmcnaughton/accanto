@@ -17,7 +17,7 @@ dependency.
 | SQLAlchemy | one span per statement: SQL text with `$1` placeholders, database name and role | Bind values are never recorded; the engine also sets `hide_parameters=True`. |
 | httpx | outbound YNAB and Auth0 calls: method, URL (YNAB plan and account IDs), status | Tokens travel in headers or bodies, which are not captured. |
 | Pydantic AI | agent run, model request and tool spans; model name, token counts | `include_content=False` and `include_binary_content=False`: messages keep only part types and tool names. |
-| FastMCP | built in: MCP method, tool name, OAuth client ID, session ID (scrubbed by Logfire) | Tool arguments and results are never recorded. |
+| FastMCP | built in: MCP method, tool name, credential ID (API key or Connected app UUID), scope `mcp`, session ID (scrubbed by Logfire) | Tool arguments and results are never recorded. |
 
 Logfire's own exporter is off (`send_to_logfire=False`). When `LOGFIRE_TOKEN`
 is set, spans go to `LOGFIRE_BASE_URL` (default US) through one OTLP exporter
@@ -132,7 +132,7 @@ cookies, API keys, session tokens, YNAB tokens or the OIDC code.
 
 - `tests/integration/test_trace_privacy.py` (runs with `just test-integration`)
   starts the real server against a local fake Logfire receiver and the fake YNAB
-  server. It drives REST, MCP, a YNAB sync, a built-in agent turn and the OIDC
+  server. It drives REST, MCP (an API key and a Connected app's OAuth flow), a YNAB sync, a built-in agent turn and the OIDC
   callback with synthetic canary values, then runs `python -m accanto.jobs.tick`
   over the same data. It also submits a wrong YNAB token and
   makes a database write fail with a canary in the error. It then decodes every
