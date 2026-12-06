@@ -6,6 +6,8 @@ export interface Setup {
   balances_added: boolean;
   plan_created: boolean;
   inbox_waiting: number;
+  /** Some import was ever recorded or skipped: the inbox step is learned. */
+  inbox_sorted: boolean;
   assistant_enabled: boolean;
 }
 

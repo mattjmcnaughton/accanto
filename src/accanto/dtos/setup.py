@@ -8,4 +8,5 @@ class SetupResult(BaseModel):
     balances_added: bool
     plan_created: bool
     inbox_waiting: int
+    inbox_sorted: bool
     assistant_enabled: bool

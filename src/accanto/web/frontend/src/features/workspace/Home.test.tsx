@@ -236,3 +236,31 @@ it("shows each reached spending alert once, with amounts, and lets it be dismiss
   fireEvent.click(within(items[0]).getByRole("button", { name: /Dismiss/ }));
   expect(dismissAlert).toHaveBeenCalledWith("eat");
 });
+
+it("keeps the setup checklist away once the inbox was sorted, however much waits later", () => {
+  const setup = {
+    transactions_connected: true,
+    balances_added: true,
+    plan_created: true,
+    inbox_waiting: 12,
+    inbox_sorted: true,
+    assistant_enabled: true,
+  };
+  const home = (data: typeof setup) => (
+    <Home
+      {...props(review(group("600.00", "200.00", "-400.00"), "-400.00"))}
+      setup={{ kind: "ready", data }}
+    />
+  );
+  const { rerender } = render(home(setup));
+  // An established Entity with new imports waiting: routine work, not setup.
+  expect(screen.queryByRole("heading", { name: /Get set up/ })).toBeNull();
+
+  // A first import nobody has sorted yet is still the step left to do.
+  rerender(home({ ...setup, inbox_sorted: false }));
+  const steps = screen.getByRole("list", { name: "Setup steps" });
+  expect(screen.getByRole("heading", { name: /Get set up/ }).textContent).toContain("4 of 5 done");
+  expect(within(steps).getByRole("button", { name: /Clear the inbox/ }).textContent).toContain(
+    "12 transactions waiting.",
+  );
+});

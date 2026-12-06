@@ -19,6 +19,9 @@ def _any(table, entity_id, *where):
 async def read_setup(session, token, entity_uuid):
     """One query: a source connected, balances added, a Plan, the inbox, the assistant.
 
+    ``inbox_sorted`` is whether any import was ever recorded or skipped (a conflict is a
+    recorded one whose source later changed); the sync's own ``removed`` does not count.
+
     Booleans and a count only; never a name or an amount.
     """
     async with read_snapshot(session):
@@ -43,6 +46,13 @@ async def read_setup(session, token, entity_uuid):
                     .where(staged.c.entity_id == e, staged.c.status == "waiting")
                     .scalar_subquery()
                     .label("inbox_waiting"),
+                    # Someone sorted an import before: the inbox step is learned, and
+                    # transactions waiting later are routine work, not setup.
+                    _any(
+                        staged,
+                        e,
+                        staged.c.status.in_(("recorded", "skipped", "conflict")),
+                    ).label("inbox_sorted"),
                     _any(
                         agent_models.settings, e, agent_models.settings.c.enabled
                     ).label("assistant_enabled"),

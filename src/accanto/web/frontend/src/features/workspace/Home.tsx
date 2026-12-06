@@ -781,7 +781,9 @@ function SetupChecklist({
         ? `${plural(setup.inbox_waiting, "transaction")} waiting.`
         : "Nothing waiting.",
       action: "Open",
-      done: setup.inbox_waiting === 0,
+      // Done once anything was sorted: later imports waiting are routine work, which the
+      // inbox itself shows, and must not bring back a finished checklist.
+      done: setup.inbox_waiting === 0 || setup.inbox_sorted,
       run: go && (() => go("inbox")),
     });
   steps.push({

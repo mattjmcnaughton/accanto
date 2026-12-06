@@ -90,7 +90,7 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | GET | `/routines/{routine_id}/occurrences/{scheduled_on}` | One occurrence's checklist; 404 on a date the cadence does not schedule |
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}` | `{skipped, note, expected_revision}` skips or reopens the occurrence (0 before it is stored) |
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}/steps/{step_id}` | `{status, note?}`: `done`, `skipped` or `null` to clear |
-| GET | `/setup` | Home's setup checklist: `{transactions_connected, balances_added, plan_created, inbox_waiting, assistant_enabled}` in one query. UI-only; not an agent tool |
+| GET | `/setup` | Home's setup checklist: `{transactions_connected, balances_added, plan_created, inbox_waiting, inbox_sorted, assistant_enabled}` in one query; `inbox_sorted` is whether any import was ever recorded or skipped. UI-only; not an agent tool |
 | GET | `/money-system` | The latest version in full and up to 100 summaries, newest first, with `count` ([Money system](#money-system)) |
 | GET | `/money-system/versions/{number}` | One saved version with its body and linked Routines |
 | POST | `/money-system/versions` | `{body, note, routine_ids, expected_number}`; saves the next version |

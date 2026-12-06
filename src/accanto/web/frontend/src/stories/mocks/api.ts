@@ -108,6 +108,7 @@ const resources = {
       balances_added: true,
       plan_created: true,
       inbox_waiting: 0,
+      inbox_sorted: true,
       assistant_enabled: true,
     },
     empty: {
@@ -115,6 +116,7 @@ const resources = {
       balances_added: false,
       plan_created: false,
       inbox_waiting: 0,
+      inbox_sorted: false,
       assistant_enabled: false,
     },
   },
