@@ -302,7 +302,7 @@ export function Workspace({
       throw new Error("Account changed");
     }
     if (next.kind !== "ready") throw new Error("Sign-in incomplete");
-    if (signIn)
+    if (session.csrf_token !== next.session.csrf_token)
       setSession((current) => ({
         ...current,
         csrf_token: next.session.csrf_token,

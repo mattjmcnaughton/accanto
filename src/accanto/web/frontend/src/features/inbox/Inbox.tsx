@@ -476,17 +476,31 @@ export function Inbox(
     (i) => i.status === "waiting" && i.financial_date.startsWith(month),
   ).length;
 
-  async function run<T>(spec: InboxWrite): Promise<T | null> {
+  async function command<T>(spec: InboxWrite): Promise<T> {
     const key = crypto.randomUUID();
+    try {
+      return await send<T>(p.session ?? (await p.credentials()), spec, key);
+    } catch (issue) {
+      if (!(issue instanceof ApiError)) throw issue;
+      let identity: BrowserSession;
+      if (issue.kind === "unauthenticated") identity = await p.credentials(true);
+      else if (issue.status === 403 && issue.code === "csrf_rejected") {
+        try {
+          identity = await p.credentials();
+        } catch (refreshError) {
+          if (!(refreshError instanceof ApiError) || refreshError.kind !== "unauthenticated")
+            throw refreshError;
+          identity = await p.credentials(true);
+        }
+      } else throw issue;
+      return send<T>(identity, spec, key);
+    }
+  }
+
+  async function run<T>(spec: InboxWrite): Promise<T | null> {
     setBusy(true);
     try {
-      let result: T;
-      try {
-        result = await send<T>(await p.credentials(), spec, key);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.kind !== "unauthenticated") throw error;
-        result = await send<T>(await p.credentials(true), spec, key);
-      }
+      const result = await command<T>(spec);
       // Record and undo return { item }; ignore and return-to-inbox return the item;
       // batch commands return { results: [{ item }] }.
       const out = result as { item?: unknown; results?: Outcome[] } | null;
@@ -1114,17 +1128,10 @@ export function Inbox(
    * then choose it for these items. Lists reload so every picker has it.
    */
   async function create(request: CreateRequest, ids: string[], kind: "line" | "tag") {
-    const key = crypto.randomUUID();
     const spec = createSpec(p.entity.id, request);
     setBusy(true);
     try {
-      let data: unknown;
-      try {
-        data = await send(await p.credentials(), spec, key);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.kind !== "unauthenticated") throw error;
-        data = await send(await p.credentials(true), spec, key);
-      }
+      const data = await command(spec);
       const id = createdId(request, data);
       const list = kind === "tag" ? "tag" : LIST[request.kind];
       const shown =

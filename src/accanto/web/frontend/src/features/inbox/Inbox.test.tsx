@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { type Proposal, type StagedTransaction, inbox } from "../../lib/inbox";
 import type { Activity } from "../../lib/monthly";
+import { Workspace } from "../workspace/Workspace";
 import { Inbox } from "./Inbox";
 import { precheck, refundCandidates } from "./inboxModel";
 
@@ -132,6 +133,58 @@ it("records with Enter, keeps 1–6 inside the inbox, and sends the item's revis
     await screen.findByText(/Recorded Example Coffee Cart as guilt-free spending/),
   ).toBeDefined();
 });
+
+it.each(["mounted", "expired", "rotated CSRF", "different user"])(
+  "sends ordinary Inbox commands with a %s session",
+  async (mode) => {
+    const requests: string[] = [];
+    const writes: { csrf: string | null; key: string | null; body: BodyInit | null | undefined }[] =
+      [];
+    const popup = vi.spyOn(window, "open").mockReturnValue({ close() {} } as Window);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+      if (path === "/api/auth/session") {
+        requests.push("session");
+        return Response.json({
+          ...session,
+          csrf_token: "renewed",
+          user: mode === "different user" ? { id: "other" } : session.user,
+        });
+      }
+      if (String(path).endsWith("/skip")) {
+        requests.push("skip");
+        const headers = new Headers(init?.headers);
+        writes.push({
+          csrf: headers.get("X-CSRF-Token"),
+          key: headers.get("Idempotency-Key"),
+          body: init?.body,
+        });
+        if (writes.length === 1 && mode !== "mounted")
+          return Response.json(
+            { detail: { code: mode === "expired" ? "invalid_credential" : "csrf_rejected" } },
+            { status: mode === "expired" ? 401 : 403 },
+          );
+        return Response.json(item({ status: "skipped" }));
+      }
+      return Response.json(String(path).endsWith("/inbox") ? [item({})] : []);
+    });
+    render(<Workspace initial={session} screen="inbox" signedOut={() => {}} />);
+    await screen.findByText("Example Coffee Cart", { selector: ".ix-d-t" });
+    fireEvent.keyDown(document.body, { key: "s" });
+    if (mode === "different user") await screen.findByText(/A different User signed in/);
+    else await waitFor(() => expect(writes).toHaveLength(mode === "mounted" ? 1 : 2));
+    expect(requests).toEqual(
+      mode === "mounted"
+        ? ["skip"]
+        : mode === "different user"
+          ? ["skip", "session"]
+          : ["skip", "session", "skip"],
+    );
+    expect(popup).toHaveBeenCalledTimes(mode === "expired" ? 1 : 0);
+    expect(writes[0].csrf).toBe(session.csrf_token);
+    expect(writes[0].key).toBeTruthy();
+    if (writes.length === 2) expect(writes[1]).toEqual({ ...writes[0], csrf: "renewed" });
+  },
+);
 
 it("ignores the other item of a schedule and YNAB pair with m, and z returns it", async () => {
   const writes: Array<{ path: string; body: unknown }> = [];
