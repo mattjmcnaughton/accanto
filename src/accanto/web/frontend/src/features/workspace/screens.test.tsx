@@ -70,9 +70,9 @@ it.each([
   [
     "inbox",
     [
-      "activity",
       "giving-recipients",
       "inbox",
+      "inbox/linked-entries",
       "inbox/proposal-run",
       "investments",
       "plans",
@@ -88,6 +88,7 @@ it.each([
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
     const resource = String(path).replace(`/api/entities/${entity.id}/`, "");
     reads.push(resource);
+    if (resource === "inbox/linked-entries") return json({ entries: [], purchases: [] });
     if (resource.startsWith("reviews/")) return json({ detail: { code: "review_not_found" } }, 404);
     if (resource.startsWith("activity/page")) return json(activityPage(String(path), []));
     return json(resource === "plans" ? plans : []);

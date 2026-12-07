@@ -309,6 +309,48 @@ def test_agent_journey(tmp_path):
         # are not imported.
         assert before == 18, before
 
+        def keyed(path, body=None):
+            response = httpx.request(
+                "GET" if body is None else "POST",
+                f"{origin}/api/entities/{entity}{path}",
+                content=None if body is None else json.dumps(body),
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Idempotency-Key": str(uuid4()),
+                    "Content-Type": "application/json",
+                },
+            )
+            response.raise_for_status()
+            return response.json()
+
+        # A purchase recorded after the screen loaded must be found on demand.
+        outfits = [it for it in keyed("/inbox") if it["payee"] == "Example Outfitters"]
+        shirt = next(it for it in outfits if it["amount"].startswith("-"))
+        returned = next(it for it in outfits if it["memo"] == "Store return")
+        purchase_path = f"/inbox/{shirt['id']}"
+        recorded = keyed(
+            purchase_path + "/record",
+            {
+                "expected_revision": shirt["revision"],
+                "completion": {"category": "spending"},
+            },
+        )
+        browser("click", f"#ix-{returned['id']}")
+        browser("press", "r")
+        candidate = "document.querySelector('.ix-pal-list button')?.textContent"
+        until(f"{candidate}.includes('Example Outfitters')")
+        browser("press", "q")
+        until(
+            "document.querySelector('.ix-pal-none')?.textContent"
+            ".includes('Nothing matches')"
+        )
+        browser("press", "Backspace")
+        until(f"{candidate}.includes('Same payee')")
+        browser("press", "Escape")
+        keyed(
+            purchase_path + "/undo", {"expected_revision": recorded["item"]["revision"]}
+        )
+
         # Sync & propose: one click syncs, then the background proposal run
         # proposes for every waiting item, in steps on the server, and records
         # nothing.
@@ -526,20 +568,6 @@ def test_agent_journey(tmp_path):
         # saved Plan version's fixed costs, 1850.00 + 240.00 + 1440.00 / 12 =
         # 2210.00 a month, and with 1790.00 discretionary drafts (2210.00 +
         # 1790.00) x 12 = 48000.00 a year; at 4% the FIRE number is 1200000.00.
-        def keyed(path, body=None):
-            response = httpx.request(
-                "GET" if body is None else "POST",
-                f"{origin}/api/entities/{entity}{path}",
-                content=None if body is None else json.dumps(body),
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Idempotency-Key": str(uuid4()),
-                    "Content-Type": "application/json",
-                },
-            )
-            assert response.status_code == 200, response.text
-            return response.json()
-
         plan = keyed(
             "/plans",
             {

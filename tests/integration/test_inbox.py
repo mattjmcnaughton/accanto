@@ -30,6 +30,7 @@ from accanto.services.api_keys import issue_key
 from accanto.services.browser_auth import csrf_token
 from accanto.services.inbox import read_inbox, read_item
 from tests.fakes import ynab_server as y
+from tests.integration.read_cost import counted_get
 
 URL = os.environ.get("ACCANTO_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(
@@ -579,6 +580,11 @@ async def scenario():
         purchase_id = purchase.json()["entry"]["uuid"]
         assert purchase.json()["entry"]["spending_subcategory_id"] == clothing["uuid"]
         first = await item("t-return1")
+        candidates = prefix + f"/inbox/{first['id']}/refund-candidates"
+        matched = (await client.get(candidates, params={"q": "outfitters"})).json()
+        assert matched[0]["uuid"] == purchase_id
+        assert matched[0]["remaining_refundable"] == "90.00"
+        assert (await client.get(candidates, params={"q": "unmatched"})).json() == []
         spending_inflow = await client.post(
             prefix + f"/inbox/{first['id']}/record",
             json={
@@ -618,6 +624,17 @@ async def scenario():
         assert refund.status_code == 200, refund.text
         assert refund.json()["entry"]["remaining_refundable"] == "42.00"
         assert refund.json()["entry"]["spending_subcategory_name"] == "Clothing"
+        linked = (await client.get(prefix + "/inbox/linked-entries")).json()
+        assert any(
+            row["uuid"] == purchase_id
+            and row["spending_subcategory_name"] == "Clothing"
+            for row in linked["entries"]
+        )
+        assert any(
+            row["uuid"] == purchase_id and row["remaining_refundable"] == "42.00"
+            for row in linked["purchases"]
+        )
+        assert (await client.get(candidates, params={"q": "outfitters"})).json() == []
         second = await item("t-return2")
         capped = await client.post(
             prefix + f"/inbox/{second['id']}/record",
@@ -888,6 +905,29 @@ async def scenario():
         orphaned = await client.post(prefix + sync_path)
         assert orphaned.json()["detail"]["code"] == "provider_not_configured"
         assert (await client.get(prefix + "/sources")).json()[0]["connected"]
+
+        path = prefix + "/inbox/linked-entries"
+        before, cost = await counted_get(client, engine, path)
+        async with sessions() as db, db.begin():
+            await db.execute(
+                insert(m.entries),
+                [
+                    dict(
+                        entity_id=entity_id,
+                        financial_date=date(2026, 9, 1),
+                        category="spending",
+                        amount=1,
+                        note="Synthetic unrelated purchase",
+                    )
+                    for _ in range(1000)
+                ],
+            )
+        after, larger_cost = await counted_get(client, engine, path)
+        assert larger_cost == cost
+        for field in ("entries", "purchases"):
+            assert sorted(after[field], key=lambda r: r["uuid"]) == sorted(
+                before[field], key=lambda r: r["uuid"]
+            )
     await engine.dispose()
 
 

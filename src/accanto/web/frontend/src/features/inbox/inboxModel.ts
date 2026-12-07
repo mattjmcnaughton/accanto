@@ -3,8 +3,13 @@
  * financial rule; `precheck` only explains, before a round trip, why Enter cannot record yet.
  */
 import { daysBetween, decimalToCents, fmtShort, formatMoney } from "../../lib/format";
-import type { Completion, InboxCategory, StagedTransaction } from "../../lib/inbox";
-import type { Activity } from "../../lib/monthly";
+import type {
+  Completion,
+  InboxCategory,
+  LinkedEntry,
+  Purchase,
+  StagedTransaction,
+} from "../../lib/inbox";
 import { type Searchable, searchable as searchFields } from "../../lib/search";
 import type { Tag } from "../../lib/tags";
 
@@ -71,8 +76,8 @@ export type Option = { id: string; name: string; note?: string; sub?: string; wa
 export interface Choices {
   lines: Record<InboxCategory, Option[]>;
   goals: Array<Option & { saved: number }>;
-  purchases: Activity[];
-  entries: Activity[];
+  purchases: Purchase[];
+  entries: LinkedEntry[];
   tags?: Tag[];
 }
 
@@ -123,7 +128,7 @@ export function fundingName(choices: Choices, c: Completion): string {
 export function readable(choices: Choices, message: string): string {
   return choices.goals.reduce((text, g) => text.split(g.id).join(g.name), message);
 }
-export function purchaseLabel(p: Activity) {
+export function purchaseLabel(p: Purchase) {
   return `${p.note || "Purchase"}, ${fmtShort(p.financial_date)}`;
 }
 
@@ -182,7 +187,7 @@ export function searchable(
   it: StagedTransaction,
   c: Completion,
   choices: Choices,
-  entry?: Activity,
+  entry?: LinkedEntry,
 ): Searchable {
   const line =
     entry &&
@@ -268,10 +273,10 @@ export const waitingLabel = (n: number) =>
   `${n} transaction${n === 1 ? "" : "s"} waiting in the inbox`;
 
 /** Purchases this inflow could refund: same payee first, then the nearest earlier date. */
-export function refundCandidates(it: StagedTransaction, purchases: Activity[]): Option[] {
+export function refundCandidates(it: StagedTransaction, purchases: Purchase[]): Option[] {
   const amount = cents(it);
   const payee = it.payee.toLowerCase();
-  const samePayee = (p: Activity) => p.note.toLowerCase().startsWith(payee);
+  const samePayee = (p: Purchase) => p.note.toLowerCase().startsWith(payee);
   return purchases
     .filter(
       (p) =>

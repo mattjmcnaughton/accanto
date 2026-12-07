@@ -21,6 +21,7 @@ from sqlalchemy import BigInteger, String, func, insert, literal, select, tuple_
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import DBAPIError
 
+from accanto.db import read_snapshot
 from accanto.domains.inbox import (
     Completion,
     InboxRejectionError,
@@ -35,12 +36,14 @@ from accanto.integrations.ynab import SourceError
 from accanto.models import destinations as d
 from accanto.models import inbox as st
 from accanto.models import monthly as m
+from accanto.models import refunds as r
 from accanto.models import savings as s
 from accanto.services.access import RejectionError, lock_user
 from accanto.services.monthly import (
     DryRun,
     authorize,
     check_revision,
+    entry_snapshots,
     json_values,
     scoped,
     write,
@@ -266,6 +269,115 @@ async def staged_item(session, entity_id, item_uuid):
 
 
 # Reads ----------------------------------------------------------------------
+
+
+_PURCHASE_FIELDS = ("uuid", "financial_date", "note", "amount", "remaining_refundable")
+
+
+async def linked_entries(session, token, entity_uuid):
+    """Only the labels a live Inbox row references, including a refund's purchase."""
+    async with read_snapshot(session):
+        _, entity = await authorize(session, token, entity_uuid, lock=False)
+        scope = (st.staged.c.entity_id == entity["id"], st.staged.c.status != "removed")
+        e = m.entries
+        active = (e.c.entity_id == entity["id"], e.c.deleted_at.is_(None))
+        rows = await session.execute(
+            select(e).where(
+                *active, e.c.id.in_(select(st.staged.c.actual_entry_id).where(*scope))
+            )
+        )
+        entries = await entry_snapshots(session, rows.mappings().all())
+        proposed = st.staged.c.proposal["refund_of"].astext
+        recorded = select(r.refunds.c.original_entry_id).where(
+            r.refunds.c.refund_entry_id.in_(
+                select(st.staged.c.actual_entry_id).where(*scope)
+            )
+        )
+        rows = await session.execute(
+            select(e).where(
+                *active,
+                e.c.id.in_(recorded)
+                | e.c.uuid.in_(
+                    select(proposed.cast(m.entries.c.uuid.type)).where(
+                        *scope, proposed.is_not(None)
+                    )
+                ),
+            )
+        )
+        purchases = await entry_snapshots(session, rows.mappings().all())
+        fields = (
+            "uuid",
+            "category",
+            "refund_of",
+            "funding_goal_id",
+            "source_id",
+            "fixed_cost_name",
+            "saving_goal_id",
+            "spending_subcategory_name",
+            "investment_id",
+            "giving_recipient_id",
+            "tag_ids",
+        )
+        return {
+            "entries": [{k: row[k] for k in fields} for row in entries],
+            "purchases": [{k: row[k] for k in _PURCHASE_FIELDS} for row in purchases],
+        }
+
+
+async def refund_candidates(session, token, entity_uuid, item_id, query):
+    async with read_snapshot(session):
+        _, entity = await authorize(session, token, entity_uuid, lock=False)
+        item = await staged_item(session, entity["id"], item_id)
+        amount = Decimal(item["latest"]["amount"])
+        if amount <= 0:
+            return []
+        e = m.entries
+        refunds = (
+            select(r.refunds.c.original_entry_id, func.sum(e.c.amount).label("total"))
+            .join(e, e.c.id == r.refunds.c.refund_entry_id)
+            .where(r.refunds.c.entity_id == entity["id"], e.c.deleted_at.is_(None))
+            .group_by(r.refunds.c.original_entry_id)
+            .subquery()
+        )
+        remaining = e.c.amount + func.coalesce(refunds.c.total, 0)
+        statement = (
+            select(
+                e.c.uuid,
+                e.c.financial_date,
+                e.c.note,
+                e.c.amount,
+                remaining.label("remaining_refundable"),
+            )
+            .outerjoin(refunds, refunds.c.original_entry_id == e.c.id)
+            .where(
+                e.c.entity_id == entity["id"],
+                e.c.deleted_at.is_(None),
+                ~e.c.is_refund,
+                ~e.c.is_adjustment,
+                e.c.category.in_(("spending", "fixed_cost", "giving")),
+                e.c.financial_date <= item["financial_date"],
+                remaining >= amount,
+            )
+        )
+        if query:
+            statement = statement.where(
+                func.lower(
+                    e.c.note
+                    + " "
+                    + e.c.financial_date.cast(String)
+                    + " "
+                    + e.c.amount.cast(String)
+                ).contains(query.strip().lower(), autoescape=True)
+            )
+        same_payee = func.lower(e.c.note).startswith(
+            item["latest"]["payee"].lower(), autoescape=True
+        )
+        rows = await session.execute(
+            statement.order_by(
+                same_payee.desc(), e.c.financial_date.desc(), e.c.id
+            ).limit(50)
+        )
+        return json_values([dict(row) for row in rows.mappings()])
 
 
 async def read_inbox(

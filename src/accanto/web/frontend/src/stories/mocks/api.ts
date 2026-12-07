@@ -142,6 +142,12 @@ const resources = {
   },
   // Inbox stories put the stateful handlers of mocks/inbox.ts first; these cover other states.
   inbox: { path: `${entity}/inbox`, loaded: [], empty: [] },
+  linkedEntries: {
+    path: `${entity}/inbox/linked-entries`,
+    loaded: { entries: [], purchases: [] },
+    empty: { entries: [], purchases: [] },
+  },
+  refundCandidates: { path: `${entity}/inbox/:item/refund-candidates`, loaded: [], empty: [] },
   sources: { path: `${entity}/sources`, loaded: [], empty: [] },
   transactionProvider: {
     path: `${entity}/transaction-provider`,

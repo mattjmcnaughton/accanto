@@ -1,10 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Proposal, type StagedTransaction, inbox } from "../../lib/inbox";
 import type { Activity } from "../../lib/monthly";
 import { Workspace } from "../workspace/Workspace";
 import { Inbox } from "./Inbox";
 import { precheck, refundCandidates } from "./inboxModel";
+
+beforeEach(() => {
+  vi.spyOn(inbox, "linkedEntries").mockResolvedValue({
+    kind: "ready",
+    data: { entries: [], purchases: [] },
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -512,6 +519,7 @@ it("searches every field as you type, inside the views and filters, and X select
 });
 
 it("searches a recorded item by its entry's subcategory and tags, and a proposal by its tags", async () => {
+  vi.mocked(inbox.linkedEntries).mockRestore();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
     const url = String(path);
     if (url.endsWith("/inbox"))
@@ -526,20 +534,23 @@ it("searches a recorded item by its entry's subcategory and tags, and a proposal
           }),
         ]),
       );
-    if (url.endsWith("/activity"))
+    if (url.endsWith("/inbox/linked-entries"))
       return new Response(
-        JSON.stringify([
-          {
-            uuid: "entry-1",
-            financial_date: "2026-11-09",
-            category: "spending",
-            amount: "12.00",
-            note: "Example Coffee Cart",
-            spending_subcategory_id: "sub-eat",
-            spending_subcategory_name: "Eating out",
-            tag_ids: ["tag-trip"],
-          },
-        ]),
+        JSON.stringify({
+          purchases: [],
+          entries: [
+            {
+              uuid: "entry-1",
+              financial_date: "2026-11-09",
+              category: "spending",
+              amount: "12.00",
+              note: "Example Coffee Cart",
+              spending_subcategory_id: "sub-eat",
+              spending_subcategory_name: "Eating out",
+              tag_ids: ["tag-trip"],
+            },
+          ],
+        }),
       );
     if (url.endsWith("/tags"))
       return new Response(
