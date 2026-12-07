@@ -55,13 +55,10 @@ it.each([
   [
     "home",
     [
-      "debts",
-      "investments",
       "plans",
       "projections?years=20&dollars=today",
       "reviews/2026-11-01",
       "routines",
-      "savings-accounts",
       "setup",
       "spending-alerts",
     ],
@@ -100,6 +97,63 @@ it.each([
   });
   expect(reads.sort()).toEqual(expected);
 });
+
+it.each(["confirmed", "lost after saving", "lost before saving"])(
+  "reconciles a %s alert dismissal without refreshing Home",
+  async (outcome) => {
+    const alert = {
+      uuid: "alert",
+      name: "Synthetic spending",
+      reached: 70,
+      basis: "planned",
+      amount: "100.00",
+      recorded: "75.00",
+      percent: 75,
+      dismissed: false,
+    };
+    const list = (dismissed: boolean) =>
+      json({ month: "2026-11", spending_alerts: [{ ...alert, dismissed }] });
+    let finish!: (r: Response) => void;
+    let lose!: (reason: Error) => void;
+    let reconcile!: (r: Response) => void;
+    let sent = false;
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+      const resource = String(path).split(`/api/entities/${entity.id}/`)[1];
+      calls.push(`${init?.method ?? "GET"} ${resource}`);
+      if (resource.endsWith("/dismissal")) {
+        sent = true;
+        return new Promise<Response>((resolve, reject) => {
+          finish = resolve;
+          lose = reject;
+        });
+      }
+      if (resource === "spending-alerts")
+        return sent
+          ? new Promise<Response>((resolve) => {
+              reconcile = resolve;
+            })
+          : list(false);
+      return json(resource === "plans" ? plans : []);
+    });
+    render(<Workspace initial={session} signedOut={vi.fn()} />);
+    const dismiss = await screen.findByRole("button", { name: /^Dismiss\s*:/ });
+    calls.length = 0;
+    fireEvent.click(dismiss);
+    expect(screen.getByRole("button", { name: /^Dismissing…/ })).toBeDisabled();
+    await act(async () => {
+      if (outcome === "confirmed") finish(json({ ...alert, dismissed: true }));
+      else lose(new TypeError("Synthetic lost response"));
+    });
+    if (outcome === "confirmed") expect(screen.queryByText(/Synthetic spending passed/)).toBeNull();
+    else expect(screen.getByText(/Dismissal was not confirmed/)).toBeDefined();
+    await act(async () => reconcile(list(outcome !== "lost before saving")));
+    if (outcome === "lost before saving")
+      expect(screen.getByRole("button", { name: /^Dismiss\s*:/ })).toBeEnabled();
+    else expect(screen.queryByText(/Synthetic spending passed/)).toBeNull();
+    expect(calls).toEqual(["POST spending-alerts/alert/dismissal", "GET spending-alerts"]);
+  },
+);
 
 it("splits Home by the version the month's Review links, else the latest saved version", async () => {
   const totals = (fixed: string, spending: string, saving: string, investing: string) => ({

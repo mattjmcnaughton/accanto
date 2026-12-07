@@ -2,7 +2,7 @@
  * Spending alerts (TDD 23): thresholds on a Plan amount. A rule stores no amount; the API reads
  * the Plan version Home compares against and returns this month's progress for each rule.
  */
-import { type LoadState, type UUID, loadResource } from "./api";
+import { type LoadState, type UUID, fetchJson, loadResource } from "./api";
 import type { WriteSpec } from "./monthly";
 
 export type AlertCategory = "spending" | "fixed_cost";
@@ -69,11 +69,11 @@ export const spendingAlerts = {
     body: { expected_revision },
   }),
   /** Hides it on Home for this User until its next threshold or next month. */
-  dismiss: (entityId: UUID, id: UUID): WriteSpec<SpendingAlert> => ({
-    method: "POST",
-    path: `${one(entityId, id)}/dismissal`,
-    body: {},
-  }),
+  dismiss: (entityId: UUID, id: UUID, csrf: string) =>
+    fetchJson<SpendingAlert>(`${one(entityId, id)}/dismissal`, {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrf },
+    }),
 };
 
 /** "Eating out passed 70% of its estimate": the same words as the push. */

@@ -40,6 +40,8 @@ type Item = {
   over?: boolean;
   /** Hides the line (a spending alert) until something changes. */
   dismiss?: () => void;
+  dismissing?: boolean;
+  disableDismiss?: boolean;
 };
 type Category = keyof NonNullable<ReviewResult["comparison"]>;
 const OUT: { key: Category; group: Allocation; kind: string; name: string }[] = [
@@ -101,6 +103,8 @@ export function Home({
   openRoutine,
   alerts,
   dismissAlert,
+  dismissing,
+  disableDismiss,
   setup,
   openAssistant,
   hideSetup,
@@ -131,6 +135,8 @@ export function Home({
   /** Spending alerts (TDD 23) with this month's progress; shown for the current month only. */
   alerts?: LoadState<SpendingAlerts>;
   dismissAlert?: (alert: string) => void;
+  dismissing?: string;
+  disableDismiss?: boolean;
   /** First-step progress for the setup checklist; absent once it is hidden. */
   setup?: LoadState<Setup>;
   openAssistant?: () => void;
@@ -186,6 +192,8 @@ export function Home({
       run: toReview,
       over: left < 0,
       dismiss: dismissAlert && (() => dismissAlert(alert.uuid)),
+      dismissing: dismissing === alert.uuid,
+      disableDismiss,
     });
   }
   // An empty mocked or legacy body is treated as no Review rather than as zeros.
@@ -686,8 +694,14 @@ function NeedsYou({ items }: { items: Item[] }) {
                 <div className="row">
                   {mark}
                   {text}
-                  <button type="button" className="go home-act" onClick={item.dismiss}>
-                    Dismiss<span className="sr-only">: {item.title}</span>
+                  <button
+                    type="button"
+                    className="go home-act"
+                    onClick={item.dismiss}
+                    disabled={item.disableDismiss}
+                  >
+                    {item.dismissing ? "Dismissing…" : "Dismiss"}
+                    <span className="sr-only">: {item.title}</span>
                   </button>
                   {item.run && item.action && (
                     <button type="button" className="go home-act" onClick={item.run}>
