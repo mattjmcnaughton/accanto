@@ -173,3 +173,50 @@ async def insert_turn(
         select(a.conversations.c.uuid).where(a.conversations.c.id == conversation_id)
     )
     return [uuid, *ids]
+
+
+async def drafted_changes(session, entity_id, pending_uuids) -> dict[int, list]:
+    """Active conversations that drafted any of these Pending changes, each with
+    every Pending change id its replies drafted."""
+    m = a.messages
+    rows = await session.execute(
+        select(m.c.conversation_id, func.unnest(m.c.pending_change_ids))
+        .join(a.conversations, a.conversations.c.id == m.c.conversation_id)
+        .where(
+            a.conversations.c.entity_id == entity_id,
+            a.conversations.c.archived_at.is_(None),
+            m.c.conversation_id.in_(
+                select(m.c.conversation_id).where(
+                    m.c.pending_change_ids.overlap(list(pending_uuids))
+                )
+            ),
+        )
+        .order_by(m.c.conversation_id, m.c.position)
+    )
+    found: dict[int, list] = {}
+    for conversation_id, pending_uuid in rows:
+        found.setdefault(conversation_id, []).append(pending_uuid)
+    return found
+
+
+async def append_reply(session, conversation_id, content, *, retention_days, now=None):
+    """One agent message at the end of a conversation; extends the expiry."""
+    now = now or datetime.now(UTC)
+    await session.execute(
+        update(a.conversations)
+        .where(a.conversations.c.id == conversation_id)
+        .values(expires_at=now + timedelta(days=retention_days))
+    )
+    position = await session.scalar(
+        select(func.coalesce(func.max(a.messages.c.position), 0)).where(
+            a.messages.c.conversation_id == conversation_id
+        )
+    )
+    await session.execute(
+        insert(a.messages).values(
+            conversation_id=conversation_id,
+            position=position + 1,
+            role="agent",
+            content=content,
+        )
+    )

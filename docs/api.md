@@ -90,7 +90,7 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | GET | `/routines/{routine_id}/occurrences/{scheduled_on}` | One occurrence's checklist; 404 on a date the cadence does not schedule |
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}` | `{skipped, note, expected_revision}` skips or reopens the occurrence (0 before it is stored) |
 | PUT | `/routines/{routine_id}/occurrences/{scheduled_on}/steps/{step_id}` | `{status, note?}`: `done`, `skipped` or `null` to clear |
-| GET | `/setup` | Home's setup checklist: `{transactions_connected, balances_added, plan_created, inbox_waiting, assistant_enabled}` in one query. UI-only; not an agent tool |
+| GET | `/setup` | Home's setup checklist: `{transactions_connected, balances_added, plan_created, inbox_waiting, inbox_sorted, assistant_enabled}` in one query; `inbox_sorted` is whether any import was ever recorded or skipped. UI-only; not an agent tool |
 | GET | `/money-system` | The latest version in full and up to 100 summaries, newest first, with `count` ([Money system](#money-system)) |
 | GET | `/money-system/versions/{number}` | One saved version with its body and linked Routines |
 | POST | `/money-system/versions` | `{body, note, routine_ids, expected_number}`; saves the next version |
@@ -1169,6 +1169,12 @@ drafted; API keys get `403 browser_session_required`.
 | POST | `/agent/pending-changes/apply-all` | `{changes: [{id, input?}]}` (1–100); applies them oldest drafted first, each as its own apply, and stops at the first rejection. Returns `{results: [{id, status, result?, error?}]}` in applied order, `status` `applied`, `failed` (with `error.code` and `error.message`) or `not_applied`; failed and not-applied changes stay pending. Any id not in the Entity refuses the whole request with `404 record_not_found`. Resending replays the ones already applied |
 | POST | `/agent/pending-changes/{pending_id}/dismiss` | `{expected_revision}` |
 
+After an apply or Apply all, each active Agent conversation that drafted one of
+the changes gets one agent message saying what happened: which changes applied,
+which failed and why (they stay pending), and how many of its other drafts are
+still waiting. The server writes it from the outcome, without a model call; a
+resent request whose changes were already applied adds nothing.
+
 ## AGENT.md
 
 The Entity's AGENT.md is the owner's standing instructions for agents
@@ -1326,6 +1332,8 @@ point it at the fake server in `tests/fakes/ynab_server.py`.
 | POST | `/sources/{source_id}/sync` | Fetch changes since the stored cursor and stage the cleared ones; returns counts (`added`, `changed`, `removed`, `conflicts`, `unchanged`, `ignored`, and `uncleared`: new transactions not staged because they are still uncleared). Records nothing |
 | POST | `/sources/{source_id}/sync-and-propose` | The sync above, then starts the proposal run below. Returns the sync result plus `proposals` (the run view) and `proposal_error` (`{code, message}` when the run cannot start, such as `agent_disabled` or `read_only`; the sync still stands). The MCP has no counterpart: an MCP agent calls `sync_source`, then proposes with `set_proposals` |
 | GET | `/inbox?status=&month=YYYY-MM-01&source=&proposed=&limit=` | Staged transactions (default: all but removed), oldest first, with source facts, proposal, rejections and revision; `proposed=true` keeps only items with a proposal, `false` only items without one; `limit` (1–500) returns the first items, to work in chunks |
+| GET | `/inbox/linked-entries` | `{entries, purchases}`: assignment and tag summaries for entries linked to non-removed Inbox items, and purchase labels for their recorded or proposed refunds. Excludes deleted entries. |
+| GET | `/inbox/{item_id}/refund-candidates?q=` | Up to 50 eligible purchases for this inflow, same payee first then most recent. Filters by note, ISO date or amount before limiting. Recording rechecks the remaining refundable amount. |
 | POST | `/inbox/proposal-run` | `202`; starts the built-in agent's proposal run over every waiting item without a proposal, or returns the active run. Records nothing. Needs the agent on and an Agent mode other than Read only (`agent_disabled`, `read_only`); a browser session or API key (`proposal_run_credential` otherwise) |
 | GET | `/inbox/proposal-run` | `{run, waiting, proposed, needs_you, chunk, blocked}`: the latest run (`state` queued, running, succeeded, failed or cancelled; `steps`; `counts` proposed, needs_you, failed; `error_code`) and the waiting items' proposal counts; `blocked` is `agent_disabled` or `read_only` when no run can start now, else null |
 | DELETE | `/inbox/proposal-run` | Stops the active run; proposals it set stay |

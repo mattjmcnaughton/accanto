@@ -73,6 +73,7 @@ async def scenario():
             "balances_added": False,
             "plan_created": False,
             "inbox_waiting": 0,
+            "inbox_sorted": False,
             "assistant_enabled": False,
         }
         quiet = statements
@@ -98,7 +99,8 @@ async def scenario():
                 )
                 .returning(inbox_models.sources.c.id)
             )
-            for n, status in enumerate(["waiting", "waiting", "waiting", "skipped"]):
+            # A sync's own removal is not someone sorting the inbox.
+            for n, status in enumerate(["waiting", "waiting", "waiting", "removed"]):
                 await db.execute(
                     insert(inbox_models.staged).values(
                         entity_id=entity.id,
@@ -118,8 +120,23 @@ async def scenario():
             "balances_added": True,
             "plan_created": True,
             "inbox_waiting": 3,
+            "inbox_sorted": False,
             "assistant_enabled": True,
         }
+        # Skipping one import counts as sorting, though others still wait.
+        async with sessions() as db, db.begin():
+            await db.execute(
+                insert(inbox_models.staged).values(
+                    entity_id=entity.id,
+                    source_id=source,
+                    source_ref="synthetic-sorted",
+                    financial_date=date(2026, 11, 3),
+                    latest={},
+                    status="skipped",
+                )
+            )
+        sorted_ = (await client.get(path)).json()
+        assert (sorted_["inbox_waiting"], sorted_["inbox_sorted"]) == (3, True)
         # The read costs the same however much the Entity holds.
         assert statements == quiet
         assert (await client.get(f"/api/entities/{other.uuid}/setup")).json()[

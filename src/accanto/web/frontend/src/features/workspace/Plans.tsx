@@ -57,6 +57,7 @@ const changed = (draft: OpenDraft | undefined) =>
 export function Plans(
   p: ScreenProps & {
     home?: boolean;
+    dismissAlert?: (id: string) => Promise<SpendingAlert>;
     visible?: boolean;
     /** The shell's month, which Home shows. */
     month?: string;
@@ -78,11 +79,11 @@ export function Plans(
   const deps = [p.entity.id, p.refresh, reload];
   const state = useLoad(() => monthly.plans(p.entity.id), deps, { enabled: shown, share: "plans" });
   const accounts = useLoad(() => savings.list(p.entity.id), deps, {
-    enabled: home || worksheet,
+    enabled: worksheet,
     share: "savings",
   });
   const investments = useLoad(() => destinations.list(p.entity.id, "investment"), deps, {
-    enabled: home || worksheet,
+    enabled: worksheet,
     share: "investments",
   });
   const giving = useLoad(() => destinations.list(p.entity.id, "giving"), deps, {
@@ -97,17 +98,50 @@ export function Plans(
   /** A worksheet bell's alert: its target, and its rule when it has one. */
   const [alerting, setAlerting] = useState<{ target: AlertChoice; alert?: SpendingAlert }>();
   const loans = useLoad(() => balances.loans(p.entity.id), deps, {
-    enabled: home || worksheet,
+    enabled: worksheet,
     share: "loans",
   });
   const routineList = useLoad(() => routines.list(p.entity.id), deps, {
     enabled: home,
     share: "routines",
   });
-  const alertList = useLoad(() => spendingAlerts.list(p.entity.id), deps, {
+  const [alertRefresh, refreshAlerts] = useState(0);
+  const [dismissing, setDismissing] = useState<string>();
+  const [dismissError, setDismissError] = useState(false);
+  const alertList = useLoad(() => spendingAlerts.list(p.entity.id), [...deps, alertRefresh], {
     enabled: home || worksheet,
     share: "spending-alerts",
   });
+  const [receipt, setReceipt] = useState<{ list: typeof alertList; alert: SpendingAlert }>();
+  async function dismiss(id: string) {
+    if (!p.dismissAlert || p.busy || dismissing || alertList.kind !== "ready" || alertList.stale)
+      return;
+    setDismissing(id);
+    setDismissError(false);
+    try {
+      setReceipt({ list: alertList, alert: await p.dismissAlert(id) });
+    } catch {
+      setDismissError(true);
+    } finally {
+      setDismissing(undefined);
+      refreshAlerts((n) => n + 1);
+    }
+  }
+  // Bridge the alerts-only reread with the confirmed row, never overriding a newer list.
+  const homeAlerts =
+    alertList.kind === "ready" &&
+    receipt?.list.kind === "ready" &&
+    receipt.list.data === alertList.data
+      ? {
+          ...alertList,
+          data: {
+            ...alertList.data,
+            spending_alerts: alertList.data.spending_alerts.map((a) =>
+              a.uuid === receipt.alert.uuid ? receipt.alert : a,
+            ),
+          },
+        }
+      : alertList;
   const [setupHiddenHere, setSetupHidden] = useState(() => setupHidden(p.entity.id));
   const setupState = useLoad(() => setup.read(p.entity.id), deps, {
     enabled: home && !setupHiddenHere,
@@ -424,8 +458,10 @@ export function Plans(
           go={p.go}
           routines={routineList}
           openRoutine={p.openRoutine}
-          alerts={alertList}
-          dismissAlert={(alert) => p.save(spendingAlerts.dismiss(p.entity.id, alert), () => {})}
+          alerts={homeAlerts}
+          dismissAlert={dismiss}
+          dismissing={dismissing}
+          disableDismiss={p.busy || !!dismissing || (alertList.kind === "ready" && alertList.stale)}
           setup={setupHiddenHere ? undefined : setupState}
           openAssistant={p.openAssistant}
           hideSetup={() => {
@@ -434,6 +470,14 @@ export function Plans(
           }}
           retry={() => setReload((n) => n + 1)}
         />
+      )}
+      {home && dismissError && (
+        <output>
+          Dismissal was not confirmed. Check the refreshed alerts before trying again.
+        </output>
+      )}
+      {home && alertList.kind !== "loading" && (
+        <LoadMessage state={alertList} retry={() => refreshAlerts((n) => n + 1)} />
       )}
       {!home && !active && (
         <div className="screen" id="plans-index">

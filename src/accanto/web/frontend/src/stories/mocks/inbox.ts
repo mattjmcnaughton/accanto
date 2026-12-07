@@ -515,6 +515,45 @@ export function inboxApi(
     http.get(`${entity}/inbox`, () =>
       HttpResponse.json(state.items.filter((i) => i.status !== "removed")),
     ),
+    http.get(`${entity}/inbox/linked-entries`, () => {
+      const items = state.items.filter((i) => i.status !== "removed");
+      const entries = state.activity.filter(
+        (e) => !e.deleted_at && items.some((i) => i.actual_entry_id === e.uuid),
+      );
+      const purchases = state.activity.filter(
+        (e) =>
+          !e.deleted_at &&
+          (items.some((i) => i.proposal?.refund_of === e.uuid) ||
+            entries.some((r) => r.refund_of === e.uuid)),
+      );
+      return HttpResponse.json({ entries, purchases });
+    }),
+    http.get(`${entity}/inbox/:item/refund-candidates`, ({ params, request }) => {
+      const item = state.items.find((i) => i.id === params.item);
+      const q = new URL(request.url).searchParams.get("q")?.toLowerCase() ?? "";
+      const same = (note: string) =>
+        Number(note.toLowerCase().startsWith(item?.payee.toLowerCase() ?? ""));
+      return HttpResponse.json(
+        item && Number(item.amount) > 0
+          ? state.activity
+              .filter(
+                (e) =>
+                  !e.deleted_at &&
+                  !e.is_adjustment &&
+                  !e.refund_of &&
+                  ["fixed_cost", "spending", "giving"].includes(e.category) &&
+                  e.financial_date <= item.financial_date &&
+                  Number(e.remaining_refundable) >= Number(item.amount) &&
+                  `${e.note} ${e.financial_date} ${e.amount}`.toLowerCase().includes(q),
+              )
+              .sort(
+                (a, b) =>
+                  same(b.note) - same(a.note) || b.financial_date.localeCompare(a.financial_date),
+              )
+              .slice(0, 50)
+          : [],
+      );
+    }),
     http.get(`${entity}/sources`, () =>
       HttpResponse.json(
         sources.map((s) => ({

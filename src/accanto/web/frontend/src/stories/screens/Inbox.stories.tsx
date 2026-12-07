@@ -41,7 +41,12 @@ export const ProposalRejected: Story = {
 
 /** An inflow in a spending category waits for a refund link, from ranked purchases. */
 export const RefundCandidates: Story = {
-  play: () => press(...Array(7).fill("j"), "r"),
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      await canvas.findByRole("option", { name: /Example Outfitters, \+\$48/ }),
+    );
+    await press("r");
+  },
 };
 
 /** 1–6 set the category and open the assignment picker when one is needed. */

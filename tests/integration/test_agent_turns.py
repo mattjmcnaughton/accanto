@@ -309,6 +309,27 @@ async def scenario():
         assert draft["input"]["_draft"]["source_text"] == "SYNTHETIC STORE TOTAL 23.45"
         history = (await client.get(prefix + "/agent/conversation")).json()
         assert [h["image_count"] for h in history[-2:]] == [1, 0]
+
+        # After an apply, the conversation that drafted the change says what
+        # happened, and which of its other drafts (the two deletes) still wait.
+        async def conversation():
+            return (await client.get(prefix + "/agent/conversation")).json()
+
+        waiting = "2 more changes from this conversation are still waiting for you."
+        edited = {k: v for k, v in draft["input"].items() if k != "_draft"}
+        refused = await client.post(
+            prefix + "/agent/pending-changes/apply-all",
+            json={"changes": [{"id": draft["id"], "input": {**edited, "amount": "x"}}]},
+            headers=write_headers,
+        )
+        assert refused.json()["results"][0]["status"] == "failed", refused.text
+        said = await conversation()
+        assert len(said) == len(history) + 1 and said[-1]["role"] == "agent"
+        assert said[-1]["content"].startswith(f"“{draft['summary']}” was not applied:")
+        assert said[-1]["content"].endswith(
+            "It is still pending: edit or dismiss it, or ask me to draft it again."
+            f"\n\n{waiting}"
+        )
         applied = await client.post(
             prefix + f"/agent/pending-changes/{draft['id']}/apply",
             json={"input": None},
@@ -316,6 +337,17 @@ async def scenario():
         )
         assert applied.status_code == 200, applied.text
         assert await entries() == 3
+        said = await conversation()
+        assert len(said) == len(history) + 2
+        assert said[-1]["content"] == f"Applied “{draft['summary']}”.\n\n{waiting}"
+        # A resent apply replays its outcome and says nothing again.
+        replayed = await client.post(
+            prefix + f"/agent/pending-changes/{draft['id']}/apply",
+            json={"input": None},
+            headers=write_headers,
+        )
+        assert replayed.json() == applied.json()
+        assert len(await conversation()) == len(history) + 2
         async with sessions() as db:
             recorded = (
                 await db.execute(

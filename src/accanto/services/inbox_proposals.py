@@ -217,7 +217,131 @@ def _options(plans, accounts, investments, recipients, subcategories, tags):
     }
 
 
-def _prompt(items, options, agent_md):
+HISTORY_PER_PAYEE = 3
+# The entry field that holds each category's assignment (see domains/inbox.py).
+ASSIGNMENT_FIELD = {
+    "income": "source_id",
+    "fixed_cost": "fixed_cost_id",
+    "spending": "spending_subcategory_id",
+    "saving": "saving_goal_id",
+    "investing": "investment_id",
+    "giving": "giving_recipient_id",
+}
+
+
+def _payee_key(column):
+    return func.lower(func.btrim(column))
+
+
+def _outcome(entry):
+    """The completion an actual entry was recorded with, in proposal terms."""
+    if entry["refund_of"]:
+        return {"refund": True}
+    category = entry["category"]
+    outflow = category in {"spending", "fixed_cost", "investing", "giving"}
+    return {
+        "category": category,
+        "assignment": entry[ASSIGNMENT_FIELD[category]] or "unassigned",
+        "funding": (entry["funding_goal_id"] or "income") if outflow else None,
+        "tag_ids": sorted(entry["tag_ids"]),
+    }
+
+
+def _same(proposal, outcome):
+    if outcome.get("skip") or proposal.get("skip"):
+        return bool(outcome.get("skip")) == bool(proposal.get("skip"))
+    if outcome.get("refund"):
+        return bool(proposal.get("refund_of"))
+    return (
+        proposal.get("category") == outcome["category"]
+        and (proposal.get("assignment") or "unassigned") == outcome["assignment"]
+        and (proposal.get("funding") or "income") == (outcome["funding"] or "income")
+        and sorted(proposal.get("tag_ids") or []) == outcome["tag_ids"]
+    )
+
+
+async def _history(session, entity_id, items):
+    """How the owner finished earlier items with the batch's payees, newest
+    first, and whether that accepted or corrected the agent's proposal."""
+    from accanto.services.monthly import entry_snapshots
+
+    payees = {it.payee.strip().lower() for it in items if it.payee.strip()}
+    if not payees:
+        return []
+    s = st.staged
+    key = _payee_key(s.c.latest["payee"].astext)
+    ranked = (
+        select(
+            s,
+            func.row_number()
+            .over(partition_by=key, order_by=(s.c.financial_date.desc(), s.c.id.desc()))
+            .label("rank"),
+        )
+        .where(
+            s.c.entity_id == entity_id,
+            s.c.status.in_(["recorded", "skipped"]),
+            key.in_(payees),
+        )
+        .subquery()
+    )
+    async with session.begin():
+        rows = (
+            (
+                await session.execute(
+                    select(ranked)
+                    .where(ranked.c.rank <= HISTORY_PER_PAYEE)
+                    .order_by(ranked.c.financial_date.desc(), ranked.c.id.desc())
+                )
+            )
+            .mappings()
+            .all()
+        )
+        entry_ids = [r["actual_entry_id"] for r in rows if r["actual_entry_id"]]
+        entries = {}
+        if entry_ids:
+            found = await session.execute(
+                select(m.entries).where(
+                    m.entries.c.id.in_(entry_ids), m.entries.c.deleted_at.is_(None)
+                )
+            )
+            snapshots = await entry_snapshots(session, found.mappings().all())
+            entries = {snap["id"]: snap for snap in snapshots}
+    history = []
+    for row in rows:
+        if row["status"] == "skipped":
+            outcome = {"skip": True}
+        elif row["actual_entry_id"] in entries:
+            outcome = _outcome(entries[row["actual_entry_id"]])
+        else:
+            continue  # Its entry was deleted since.
+        latest = row["latest"]
+        past = {
+            "payee": {"untrusted": latest["payee"]},
+            "date": row["financial_date"].isoformat(),
+            "amount": latest["amount"],
+            "memo": latest.get("memo") and {"untrusted": latest["memo"]},
+            "owner_chose": outcome,
+        }
+        proposal = row["proposal"]
+        if proposal and row["proposed_interface"] in {"agent", "mcp"}:
+            if not (proposal.get("category") or proposal.get("skip")):
+                past["agent"] = "unsure"
+            elif _same(proposal, outcome):
+                past["agent"] = "accepted"
+            else:
+                past["agent"] = "corrected"
+                past["agent_proposed"] = {
+                    k: proposal.get(k)
+                    for k in ("category", "assignment", "funding", "skip", "tag_ids")
+                    if proposal.get(k)
+                }
+        if row["note"]:
+            past["owner_note"] = {"untrusted": row["note"]}
+        history.append(past)
+    return history
+
+
+def _prompt(items, options, agent_md, history=()):
     facts = [
         {
             "item_id": str(it.id),
@@ -235,6 +359,8 @@ def _prompt(items, options, agent_md):
         f"ITEMS:\n{json.dumps(facts)}",
         f"OPTIONS:\n{json.dumps(options)}",
     ]
+    if history:
+        parts.append(f"HISTORY:\n{json.dumps(history)}")
     if agent_md.strip():
         parts.append(f"AGENT.md (the owner's standing preferences):\n{agent_md}")
     return "\n\n".join(parts)
@@ -300,11 +426,12 @@ def proposal_step(config, sessions, model_resolver=None):
                 await read_spending_subcategories(session, actor, entity_uuid),
                 await read_tags(session, actor, entity_uuid),
             )
+            history = await _history(session, entity["id"], items)
         from pydantic_ai.usage import UsageLimits
 
         try:
             result = await _agent().run(
-                _prompt(items, options, agent_md),
+                _prompt(items, options, agent_md, history),
                 model=model(key),
                 usage_limits=UsageLimits(request_limit=2),
             )

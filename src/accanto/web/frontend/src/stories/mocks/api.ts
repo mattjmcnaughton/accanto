@@ -108,6 +108,7 @@ const resources = {
       balances_added: true,
       plan_created: true,
       inbox_waiting: 0,
+      inbox_sorted: true,
       assistant_enabled: true,
     },
     empty: {
@@ -115,6 +116,7 @@ const resources = {
       balances_added: false,
       plan_created: false,
       inbox_waiting: 0,
+      inbox_sorted: false,
       assistant_enabled: false,
     },
   },
@@ -140,6 +142,12 @@ const resources = {
   },
   // Inbox stories put the stateful handlers of mocks/inbox.ts first; these cover other states.
   inbox: { path: `${entity}/inbox`, loaded: [], empty: [] },
+  linkedEntries: {
+    path: `${entity}/inbox/linked-entries`,
+    loaded: { entries: [], purchases: [] },
+    empty: { entries: [], purchases: [] },
+  },
+  refundCandidates: { path: `${entity}/inbox/:item/refund-candidates`, loaded: [], empty: [] },
   sources: { path: `${entity}/sources`, loaded: [], empty: [] },
   transactionProvider: {
     path: `${entity}/transaction-provider`,

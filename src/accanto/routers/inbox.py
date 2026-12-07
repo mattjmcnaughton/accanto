@@ -68,6 +68,22 @@ async def list_inbox(
     )
 
 
+@router.get("/linked-entries")
+async def linked_entries(entity_id: UUID, session: Session, token: Token):
+    return await inbox.linked_entries(session, token, entity_id)
+
+
+@router.get("/{item_id}/refund-candidates")
+async def refund_candidates(
+    entity_id: UUID,
+    item_id: UUID,
+    session: Session,
+    token: Token,
+    q: Annotated[str, Query(max_length=200)] = "",
+):
+    return await inbox.refund_candidates(session, token, entity_id, item_id, q)
+
+
 @router.get("/proposal-run")
 async def read_proposal_run(
     entity_id: UUID, request: Request, session: Session, token: Token

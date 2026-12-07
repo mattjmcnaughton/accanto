@@ -7,6 +7,7 @@ import {
   type InboxCategory,
   type InboxWrite,
   type ProposalRun,
+  type Purchase,
   type StagedTransaction,
   inbox,
   send,
@@ -64,6 +65,7 @@ type Picker = {
   foot?: string;
   none?: string;
   ranked?: boolean;
+  refundItem?: StagedTransaction;
   query: string;
   at: number;
   /** The selected items a batch choice applies to; otherwise the current item. */
@@ -175,8 +177,8 @@ export function Inbox(
   const accounts = useSettled(
     useLoad(() => savings.list(p.entity.id), deps, { enabled, share: "savings" }),
   );
-  const activity = useSettled(
-    useLoad(() => monthly.activity(p.entity.id), deps, { enabled, share: "activity" }),
+  const linked = useSettled(
+    useLoad(() => inbox.linkedEntries(p.entity.id), [...deps, proposalRevision], { enabled }),
   );
   const investments = useSettled(
     useLoad(() => destinations.list(p.entity.id, "investment"), deps, {
@@ -209,6 +211,26 @@ export function Inbox(
   const [drafts, setDrafts] = useState<Record<string, Completion>>({});
   const [hints, setHints] = useState<Record<string, string>>({});
   const [picker, setPicker] = useState<Picker | null>(null);
+  const [chosenPurchases, setChosenPurchases] = useState<Record<string, Purchase>>({});
+  const refundItem = picker?.refundItem;
+  const refundQuery = refundItem ? (picker?.query ?? "") : "";
+  const [settledQuery, setSettledQuery] = useState("");
+  useEffect(() => {
+    if (!refundQuery) {
+      setSettledQuery("");
+      return;
+    }
+    const timer = setTimeout(() => setSettledQuery(refundQuery), 180);
+    return () => clearTimeout(timer);
+  }, [refundQuery]);
+  const candidates = useLoad(
+    () =>
+      refundItem
+        ? inbox.refundCandidates(p.entity.id, refundItem.id, settledQuery)
+        : Promise.resolve({ kind: "empty" as const }),
+    [p.entity.id, refundItem?.id, settledQuery],
+    { enabled: enabled && !!refundItem && settledQuery === refundQuery },
+  );
   /** The note being written: the items it is for and its text so far. */
   const [noting, setNoting] = useState<Noting | null>(null);
   const [fixedForm, setFixedForm] = useState<FixedForm | null>(null);
@@ -339,17 +361,11 @@ export function Inbox(
         giving: [...destination(recipients), unassigned("giving")],
       },
       goals,
-      entries: activity.kind === "ready" ? activity.data : [],
-      purchases:
-        activity.kind === "ready"
-          ? activity.data.filter(
-              (e) =>
-                ["spending", "fixed_cost", "giving"].includes(e.category) &&
-                !e.is_adjustment &&
-                !e.refund_of &&
-                Number(e.amount) > 0,
-            )
-          : [],
+      entries: linked.kind === "ready" ? (linked.data.entries ?? []) : [],
+      purchases: [
+        ...(linked.kind === "ready" ? (linked.data.purchases ?? []) : []),
+        ...Object.values(chosenPurchases),
+      ],
       tags: tagState.kind === "ready" ? [...tagState.data] : [],
     };
     const tagList = base.tags ?? [];
@@ -371,7 +387,17 @@ export function Inbox(
         base.lines[record.list].unshift({ id: record.id, name: record.name });
     }
     return base;
-  }, [plans, accounts, activity, investments, recipients, tagState, subcategoryState, made]);
+  }, [
+    plans,
+    accounts,
+    linked,
+    chosenPurchases,
+    investments,
+    recipients,
+    tagState,
+    subcategoryState,
+    made,
+  ]);
 
   /** What a row shows: the recorded entry once recorded, else the edit or proposal. */
   const shownAs = (it: StagedTransaction): Completion => {
@@ -476,17 +502,31 @@ export function Inbox(
     (i) => i.status === "waiting" && i.financial_date.startsWith(month),
   ).length;
 
-  async function run<T>(spec: InboxWrite): Promise<T | null> {
+  async function command<T>(spec: InboxWrite): Promise<T> {
     const key = crypto.randomUUID();
+    try {
+      return await send<T>(p.session ?? (await p.credentials()), spec, key);
+    } catch (issue) {
+      if (!(issue instanceof ApiError)) throw issue;
+      let identity: BrowserSession;
+      if (issue.kind === "unauthenticated") identity = await p.credentials(true);
+      else if (issue.status === 403 && issue.code === "csrf_rejected") {
+        try {
+          identity = await p.credentials();
+        } catch (refreshError) {
+          if (!(refreshError instanceof ApiError) || refreshError.kind !== "unauthenticated")
+            throw refreshError;
+          identity = await p.credentials(true);
+        }
+      } else throw issue;
+      return send<T>(identity, spec, key);
+    }
+  }
+
+  async function run<T>(spec: InboxWrite): Promise<T | null> {
     setBusy(true);
     try {
-      let result: T;
-      try {
-        result = await send<T>(await p.credentials(), spec, key);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.kind !== "unauthenticated") throw error;
-        result = await send<T>(await p.credentials(true), spec, key);
-      }
+      const result = await command<T>(spec);
       // Record and undo return { item }; ignore and return-to-inbox return the item;
       // batch commands return { results: [{ item }] }.
       const out = result as { item?: unknown; results?: Outcome[] } | null;
@@ -1071,16 +1111,15 @@ export function Inbox(
         none: "No tags yet. Type a name to create one.",
       });
     } else if (kind === "refund") {
-      const options = refundCandidates(it, choices.purchases);
-      if (c.refund_of) options.push({ id: "", name: "Remove the refund link" });
       setPicker({
         ...base,
         kind,
         ranked: true,
         title: `Which purchase does ${signed(it)} from ${it.payee} refund?`,
         placeholder: "Type to filter purchases",
-        options,
-        foot: "Same payee first, then nearest earlier date.",
+        refundItem: it,
+        options: c.refund_of ? [{ id: "", name: "Remove the refund link" }] : [],
+        foot: "Up to 50 matches, same payee first, then nearest earlier date. Type a note, date or amount to narrow the search.",
         none: `No earlier purchase can take this ${signed(it)} refund.`,
       });
     } else {
@@ -1114,17 +1153,10 @@ export function Inbox(
    * then choose it for these items. Lists reload so every picker has it.
    */
   async function create(request: CreateRequest, ids: string[], kind: "line" | "tag") {
-    const key = crypto.randomUUID();
     const spec = createSpec(p.entity.id, request);
     setBusy(true);
     try {
-      let data: unknown;
-      try {
-        data = await send(await p.credentials(), spec, key);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.kind !== "unauthenticated") throw error;
-        data = await send(await p.credentials(true), spec, key);
-      }
+      const data = await command(spec);
       const id = createdId(request, data);
       const list = kind === "tag" ? "tag" : LIST[request.kind];
       const shown =
@@ -1221,8 +1253,12 @@ export function Inbox(
         const tagged = (c.tag_ids ?? []).filter((id) => id !== option.id);
         return { ...c, tag_ids: on ? tagged : [...tagged, option.id] };
       });
-    else if (kind === "refund") setDraft({ [it.id]: option.id ? { refund_of: option.id } : {} });
-    else if (await run(inbox.resolve(p.entity.id, it, option.id as "keep" | "delete"))) {
+    else if (kind === "refund") {
+      const purchase =
+        candidates.kind === "ready" && candidates.data.find((row) => row.uuid === option.id);
+      if (purchase) setChosenPurchases((previous) => ({ ...previous, [purchase.uuid]: purchase }));
+      setDraft({ [it.id]: option.id ? { refund_of: option.id } : {} });
+    } else if (await run(inbox.resolve(p.entity.id, it, option.id as "keep" | "delete"))) {
       advance([it.id]);
       setToast({
         text:
@@ -1281,6 +1317,9 @@ export function Inbox(
   }
   const filtered = picker
     ? [
+        ...(refundItem && candidates.kind === "ready"
+          ? refundCandidates(refundItem, candidates.data)
+          : []),
         ...picker.options.filter((o) =>
           `${o.name} ${o.note ?? ""} ${o.sub ?? ""}`
             .toLowerCase()
@@ -1519,7 +1558,7 @@ export function Inbox(
 
   if (p.concealed) return null;
   const source = sources.kind === "ready" ? sources.data.find((s) => s.connected) : undefined;
-  const failed = [items, sources, plans, accounts, activity, investments, recipients];
+  const failed = [items, sources, plans, accounts, linked, investments, recipients];
   const zeroProps = source && {
     look: p.zeroStyle,
     cleared,
@@ -2230,7 +2269,13 @@ export function Inbox(
                 ))
               ) : (
                 <div className="ix-pal-none">
-                  {picker.query ? `Nothing matches "${picker.query}".` : picker.none}
+                  {refundItem && candidates.kind === "loading"
+                    ? "Searching purchases…"
+                    : refundItem && candidates.kind !== "ready"
+                      ? "Could not load purchases. Reopen the picker to retry."
+                      : picker.query
+                        ? `Nothing matches "${picker.query}".`
+                        : picker.none}
                 </div>
               )}
             </div>

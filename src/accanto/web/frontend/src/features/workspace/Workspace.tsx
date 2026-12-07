@@ -12,6 +12,7 @@ import {
   reauthenticate,
 } from "../../lib/recoverableWrite";
 import { observeScreen } from "../../lib/screenTiming";
+import { spendingAlerts } from "../../lib/spendingAlerts";
 import { Dialog, Icon, Mark, useDialogSlot } from "../../ui";
 import { AgentPanel } from "../agent/AgentPanel";
 import { Alerts } from "../alerts/Alerts";
@@ -301,7 +302,7 @@ export function Workspace({
       throw new Error("Account changed");
     }
     if (next.kind !== "ready") throw new Error("Sign-in incomplete");
-    if (signIn)
+    if (session.csrf_token !== next.session.csrf_token)
       setSession((current) => ({
         ...current,
         csrf_token: next.session.csrf_token,
@@ -803,6 +804,7 @@ export function Workspace({
                 <div hidden={screen !== "home" && screen !== "plans"}>
                   <Plans
                     {...props}
+                    dismissAlert={(id) => spendingAlerts.dismiss(entity.id, id, session.csrf_token)}
                     home={screen === "home"}
                     visible={screen === "home" || screen === "plans"}
                     month={month}

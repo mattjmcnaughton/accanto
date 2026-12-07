@@ -9,6 +9,26 @@ import {
   fetchJson,
   loadResource,
 } from "./api";
+import type { Activity } from "./monthly";
+
+export type LinkedEntry = Pick<
+  Activity,
+  | "uuid"
+  | "category"
+  | "refund_of"
+  | "funding_goal_id"
+  | "source_id"
+  | "fixed_cost_name"
+  | "saving_goal_id"
+  | "spending_subcategory_name"
+  | "investment_id"
+  | "giving_recipient_id"
+  | "tag_ids"
+>;
+export type Purchase = Pick<
+  Activity,
+  "uuid" | "financial_date" | "amount" | "note" | "remaining_refundable"
+>;
 
 export type InboxCategory =
   | "income"
@@ -161,6 +181,15 @@ export interface InboxWrite {
 }
 
 export const inbox = {
+  linkedEntries: (
+    entity: UUID,
+  ): Promise<LoadState<{ entries: LinkedEntry[]; purchases: Purchase[] }>> =>
+    loadResource(`${root(entity)}/inbox/linked-entries`, () => false),
+  refundCandidates: (entity: UUID, id: UUID, q: string): Promise<LoadState<Purchase[]>> =>
+    loadResource(
+      `${root(entity)}/inbox/${encodeURIComponent(id)}/refund-candidates?${new URLSearchParams({ q })}`,
+      () => false,
+    ),
   providerPath: (entityId: UUID) => `${root(entityId)}/transaction-provider`,
   list: (entityId: UUID): Promise<LoadState<StagedTransaction[]>> =>
     loadResource(`${root(entityId)}/inbox`, () => false),
