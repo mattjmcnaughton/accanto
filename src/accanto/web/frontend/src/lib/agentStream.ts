@@ -25,6 +25,8 @@ export interface AgentSettings {
   enabled: boolean;
   mode: AgentMode;
   instructions: string;
+  /** Inbox proposal runs may search the web for merchant names (TDD 28). */
+  payee_lookup: boolean;
   revision: number;
   provider: string;
   retention_days: number;

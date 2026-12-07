@@ -77,6 +77,7 @@ export function AgentSettings({
                   enabled: current.enabled,
                   mode: current.mode,
                   instructions: current.instructions,
+                  payee_lookup: current.payee_lookup,
                   expected_revision: current.revision,
                 },
               },
@@ -100,6 +101,30 @@ export function AgentSettings({
                 aria-describedby="agent-disclosure"
                 checked={current.enabled}
                 onChange={(event) => change({ enabled: event.target.checked })}
+              />
+            </div>
+            <div className="setting">
+              <div>
+                <label htmlFor="agent-payee-lookup">Look up unfamiliar merchants</label>
+                <small id="agent-payee-lookup-help">
+                  When the inbox proposal run is unsure about a purchase, search the web for the
+                  merchant&apos;s name.
+                  <Tip label="What the search receives">
+                    Only a merchant name cleaned from the payee, such as “Blue Heron” from “SQ *BLUE
+                    HERON 0412”, is searched, through Exa on your own model key (about $0.01 a
+                    search). Amounts, dates, accounts, notes, AGENT.md and payments to people,
+                    transfers and inflows are never searched. The search provider keeps the names
+                    under its own retention policy. At most 5 searches per 25 items; you still
+                    review every proposal.
+                  </Tip>
+                </small>
+              </div>
+              <input
+                id="agent-payee-lookup"
+                type="checkbox"
+                aria-describedby="agent-payee-lookup-help"
+                checked={current.payee_lookup}
+                onChange={(event) => change({ payee_lookup: event.target.checked })}
               />
             </div>
             <fieldset className="setting">

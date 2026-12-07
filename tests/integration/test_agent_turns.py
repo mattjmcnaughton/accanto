@@ -150,6 +150,8 @@ async def scenario():
             settings_view["enabled"] is False and settings_view["mode"] == "ask_first"
         )
         assert settings_view["retention_days"] == 30
+        # Payee lookup (TDD 28) is off until the owner turns it on.
+        assert settings_view["payee_lookup"] is False
         enabled = await client.put(
             prefix + "/agent/settings",
             json={
@@ -161,6 +163,33 @@ async def scenario():
             headers={**write_headers, "Idempotency-Key": str(uuid4())},
         )
         assert enabled.status_code == 200, enabled.text
+
+        async def save_settings(**fields):
+            current = (await client.get(prefix + "/agent/settings")).json()
+            body = {
+                "enabled": True,
+                "mode": "ask_first",
+                "instructions": current["instructions"],
+                "expected_revision": current["revision"],
+                **fields,
+            }
+            saved = await client.put(
+                prefix + "/agent/settings",
+                json=body,
+                headers={**write_headers, "Idempotency-Key": str(uuid4())},
+            )
+            assert saved.status_code == 200, saved.text
+            return saved.json()["payee_lookup"]
+
+        # Payee lookup (TDD 28): a save that omits it, as an older client
+        # does, keeps it; only an explicit false turns it off. API keys
+        # cannot change it at all.
+        assert await save_settings(payee_lookup=True) is True
+        assert await save_settings() is True
+        assert (
+            await keyed("PUT", "/agent/settings", {"payee_lookup": False})
+        ).status_code == 403
+        assert await save_settings(payee_lookup=False) is False
 
         # October: a saved Plan with $600.00 spending and two entries.
         today = datetime.now(UTC).date()

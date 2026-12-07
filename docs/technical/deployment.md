@@ -49,7 +49,7 @@ configuration is implicitly authorized by the local implementation.
    head`; for an existing database, use the same additive upgrade path. Do not
    reset, recreate, truncate or downgrade a populated database to repair startup.
    Serialize migrations and hold traffic if compatibility is uncertain. The current
-   supported revision is `7h054`.
+   supported revision is `7i055`.
 3. Create/configure a distinct runtime login through the provider's approved secret
    path. It must own no tables/schema, have no superuser/BYPASSRLS/role administration,
    and have no inherited privileged roles or ability to disable triggers. Apply the
@@ -287,6 +287,12 @@ null. The new tables have identity sequences, so reapply the runtime grant
 recipe. Rolling the application back stops `/oauth/*` and makes Connected app
 tokens fail at `/mcp` (they resolve as unknown API keys); API keys keep working.
 The downgrade drops every Connected app, and clients must connect again.
+
+`7i055` adds Payee lookup: the `agent_settings.payee_lookup` Boolean (default
+false). Additive, no backfill, no new tables or sequences, so no grant changes.
+`7h054` code selects the settings row by its known keys and inserts without the
+column, which takes its default, so rolling the application back only stops
+lookups. The downgrade drops the setting.
 These are compatibility prerequisites, not
 proof every older app is safe. An earlier image's `/readyz` either accepts any
 revision or pins `5k019` and refuses `5l020`; neither answer is the compatibility

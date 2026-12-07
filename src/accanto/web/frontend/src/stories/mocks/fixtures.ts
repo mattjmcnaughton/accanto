@@ -5498,6 +5498,7 @@ export const agentSettings = {
   enabled: false,
   mode: "ask_first",
   instructions: "",
+  payee_lookup: false,
   revision: 0,
   provider: "OpenRouter (zero data retention)",
   retention_days: 30,

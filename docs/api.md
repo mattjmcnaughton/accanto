@@ -1185,6 +1185,20 @@ Entity access, including API keys; changing it is browser-session only, through
 the text when applied; an applied draft based on an older revision is
 `409 stale_revision`.
 
+`GET /agent/settings` (browser session) returns `{enabled, mode, instructions,
+payee_lookup, revision, provider, retention_days}`. `PUT /agent/settings`
+(browser session) takes `{enabled, mode, instructions, payee_lookup?,
+expected_revision}`; `payee_lookup` left out keeps its current value.
+
+**Payee lookup** ([TDD 28](tdds/28-payee-lookup.md)), off by default: when on,
+each Proposal run step may search the web for up to 5 merchant names of
+outflows the agent left unsure, and re-propose those items with the results.
+Only a merchant name cleaned from the payee is searched (never amounts, dates,
+accounts, memos, AGENT.md, person-to-person payments, transfers or inflows),
+through OpenRouter's web search with the Exa engine, billed to the starting
+User's model key. A run's `counts` then also carry `looked_up` and
+`lookup_failed`; a failed lookup leaves the item as it was.
+
 | Method | Suffix | Body / result |
 | --- | --- | --- |
 | GET | `/agent/instructions` | `{instructions, revision}`; `revision` is 0 before anything was saved |

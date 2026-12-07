@@ -1,9 +1,10 @@
 """Agent enablement, Agent mode and AGENT.md per Entity (TDD 03, TDD 10).
 
 Only a browser session may change these settings (the routers enforce it), so an
-agent cannot widen its own permissions. AGENT.md alone is readable by any caller
-with Entity access, and agents may draft a new AGENT.md only as a Pending change
-the owner applies (edit_agent_instructions); they never change enablement or mode.
+agent cannot widen its own permissions, Payee lookup included (TDD 28). AGENT.md
+alone is readable by any caller with Entity access, and agents may draft a new
+AGENT.md only as a Pending change the owner applies (edit_agent_instructions);
+they never change enablement or mode.
 """
 
 from sqlalchemy import insert, select, update
@@ -15,7 +16,13 @@ from accanto.services.monthly import authorize, check_revision, write
 # read_only rejects every agent write; ask_first drafts each as a Pending
 # change; apply_directly runs them (irreversible deletes still pend).
 MODES = ("read_only", "ask_first", "apply_directly")
-DEFAULTS = {"enabled": False, "mode": "ask_first", "instructions": "", "revision": 0}
+DEFAULTS = {
+    "enabled": False,
+    "mode": "ask_first",
+    "instructions": "",
+    "payee_lookup": False,
+    "revision": 0,
+}
 MAX_INSTRUCTIONS = 20_000
 
 
@@ -68,10 +75,14 @@ async def write_agent_settings(session, entity, payload, audit):
         )
     before = await current(session, entity["id"])
     check_revision(before, payload["expected_revision"])
+    payee_lookup = payload.get("payee_lookup")
     values = {
         "enabled": payload["enabled"],
         "mode": payload["mode"],
         "instructions": payload["instructions"],
+        "payee_lookup": before["payee_lookup"]
+        if payee_lookup is None
+        else payee_lookup,
         "revision": before["revision"] + 1,
     }
     if before["revision"] == 0:
@@ -94,7 +105,8 @@ async def write_agent_settings(session, entity, payload, audit):
 
 
 async def write_agent_instructions(session, entity, payload, audit):
-    """AGENT.md only, from an applied Pending change: enablement and mode stay."""
+    """AGENT.md only, from an applied Pending change: enablement, mode and
+    payee lookup stay."""
     before = await current(session, entity["id"])
     return await write_agent_settings(
         session,

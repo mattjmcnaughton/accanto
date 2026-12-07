@@ -6,6 +6,7 @@ refund link, or skip. Nothing here writes anything; recording always goes throug
 the existing entry, contribution and refund commands and their own checks.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -247,3 +248,41 @@ def synced_status(status: str, *, deleted: bool, changed: bool) -> str:
     if deleted:
         return "removed"
     return status
+
+
+# Payee lookup (TDD 28): the only text an inbox proposal run may send to a web
+# search is a merchant name cleaned from one outflow's payee. Anything that may
+# name a person, an account or a reference is refused rather than cleaned.
+_PROCESSORS = {"SQ", "SQU", "TST", "PAYPAL", "PP", "SP", "PY", "IC"}
+_PERSONAL = re.compile(
+    r"\b(zelle|venmo|cash\s*app|cashapp|square\s*cash|apple\s*cash|paypal\s+"
+    r"(transfer|inst\s+xfer)|transfer|xfer|p2p|ach|atm|check|cheque|withdrawal|"
+    r"deposit|payroll|interest|payment\s+(to|from)|refund)\b",
+    re.IGNORECASE,
+)
+# Card-feed boilerplate, not part of any merchant's name.
+_BOILERPLATE = {"POS", "DEBIT", "PURCHASE", "CARD", "VISA", "DDA", "RECURRING"}
+_REFERENCE = re.compile(r"#|\d{3,}|(?=\w*\d)(?=\w*[a-z])\w{6,}", re.IGNORECASE)
+_NAME_LENGTH = 60
+
+
+def lookup_name(payee: str, amount: Decimal, kind: str) -> str | None:
+    """The merchant name to look up for one item, or None when it must not
+    leave Accanto: inflows (a payer may be a person or an employer), transfers,
+    person-to-person payments and payees that are only references."""
+    if kind != "ordinary" or amount >= 0 or "@" in payee:
+        return None
+    if _PERSONAL.search(payee):
+        return None
+    text = payee.strip()
+    head, star, tail = text.partition("*")
+    if star and head.strip().upper() in _PROCESSORS:
+        text = tail
+    kept = " ".join(
+        word
+        for word in text.split()
+        if not _REFERENCE.search(word) and word.upper() not in _BOILERPLATE
+    )
+    name = " ".join(re.sub(r"[^\w&'.\- ]", " ", kept).split())
+    name = name[:_NAME_LENGTH].strip(" .-")
+    return name if len(re.findall(r"[^\W\d_]", name)) >= 3 else None

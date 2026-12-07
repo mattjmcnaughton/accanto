@@ -12,6 +12,10 @@ class AgentSettingsInput(Input):
     enabled: bool
     mode: Literal["read_only", "ask_first", "apply_directly"]
     instructions: str = Field(default="", max_length=20_000)
+    # Inbox proposal runs may search the web for merchant names (TDD 28).
+    # Omitted keeps the current value, so a client that predates it cannot
+    # turn it off by saving.
+    payee_lookup: bool | None = None
     # 0 before the settings were first saved.
     expected_revision: int = Field(ge=0)
 

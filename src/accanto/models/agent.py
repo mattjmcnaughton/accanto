@@ -30,6 +30,8 @@ settings = table(
     Column("mode", String, nullable=False, server_default="ask_first"),
     Column("instructions", Text, nullable=False, server_default=""),
     Column("revision", Integer, nullable=False, server_default="1"),
+    # Inbox proposal runs may search the web for merchant names (TDD 28).
+    Column("payee_lookup", Boolean, nullable=False, server_default="false"),
     CheckConstraint("mode IN ('read_only', 'ask_first', 'apply_directly')"),
     CheckConstraint("char_length(instructions) <= 20000"),
 )
