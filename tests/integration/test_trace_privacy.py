@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -39,10 +39,11 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
 from pydantic import SecretStr
-from sqlalchemy import insert, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from accanto.config import settings
+from accanto.models import inbox as st
 from accanto.models import monthly as m
 from accanto.services.access import issue_session
 from accanto.services.api_keys import issue_key
@@ -157,6 +158,37 @@ async def seed(suffix):
         browser = await issue_session(db, user)
     await engine.dispose()
     return entity, key["key"], browser["token"]
+
+
+async def stage_unsure(entity, payee, month):
+    """One waiting outflow the stub proposer is unsure about (synthetic)."""
+    assert URL
+    engine = create_async_engine(URL, hide_parameters=True)
+    async with async_sessionmaker(engine)() as db, db.begin():
+        entity_id, source_id = (
+            await db.execute(
+                select(m.entities.c.id, st.sources.c.id)
+                .join(st.sources, st.sources.c.entity_id == m.entities.c.id)
+                .where(m.entities.c.uuid == entity)
+            )
+        ).one()
+        day = date.fromisoformat(month)
+        await db.execute(
+            insert(st.staged).values(
+                entity_id=entity_id,
+                source_id=source_id,
+                source_ref=f"lookup-{uuid4()}",
+                financial_date=day,
+                latest={
+                    "source_ref": "lookup", "parent_ref": None, "account_ref": "acct",
+                    "account_name": "Example Checking", "financial_date": month,
+                    "amount": "-23.45", "payee": payee, "source_category": None,
+                    "memo": None, "kind": "ordinary", "cleared": True,
+                    "approved": True, "deleted": False,
+                },
+            )
+        )  # fmt: skip
+    await engine.dispose()
 
 
 @contextlib.contextmanager
@@ -562,6 +594,8 @@ async def drive(origin, secrets, suffix):
                 "enabled": True,
                 "mode": "ask_first",
                 "instructions": agent_md,
+                # Payee lookup (TDD 28) runs during the proposal run below.
+                "payee_lookup": True,
                 "expected_revision": 0,
             },
             headers=browser,
@@ -585,6 +619,14 @@ async def drive(origin, secrets, suffix):
         # The inbox proposal run (TDD 12): its steps send payees and AGENT.md to
         # the model in the background and log counts only. The API key's User
         # has their own key, so the run builds its model with it.
+        # Payee lookup (TDD 28): an unsure outflow's cleaned merchant name is
+        # searched (the stub retriever with AGENT_MODEL=stub); the name and its
+        # evidence reach the model, never telemetry. Letters only, so cleaning
+        # keeps the canary in the query.
+        letters = str.maketrans("0123456789", "ghijklmnop")
+        merchant = "Unknown Canary " + suffix.translate(letters)
+        await stage_unsure(entity, f"SQ *{merchant} 0412", month)
+        private += [merchant, f"{'-'.join(merchant.lower().split())}.example.test"]
         started = await client.post(prefix + "/inbox/proposal-run", headers=api)
         assert started.status_code == 202, started.text
         for _ in range(100):
@@ -593,6 +635,7 @@ async def drive(origin, secrets, suffix):
                 break
             await asyncio.sleep(0.1)
         assert run["run"]["state"] == "succeeded" and run["proposed"] == run["waiting"]
+        assert run["run"]["counts"]["looked_up"] == 1
         # AGENT.md over REST (API key) and MCP.
         assert (await call("GET", "/agent/instructions"))["instructions"] == agent_md
         instructions = await client.post(

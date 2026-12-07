@@ -571,6 +571,7 @@ it("discloses what the agent sends before the owner turns it on", async () => {
       enabled: false,
       mode: "ask_first",
       instructions: "",
+      payee_lookup: false,
       revision: 0,
       provider: "OpenRouter, zero data retention",
       retention_days: 30,
@@ -593,12 +594,23 @@ it("discloses what the agent sends before the owner turns it on", async () => {
   expect(toggle).not.toBeChecked();
   expect(toggle).toHaveAccessibleDescription(/API keys, source tokens.*never sent/);
   expect(toggle).toHaveAccessibleDescription(/images are never stored/);
+  // Payee lookup is off by default and says what leaves Accanto before it is on.
+  const lookup = screen.getByLabelText("Look up unfamiliar merchants");
+  expect(lookup).not.toBeChecked();
+  expect(lookup).toHaveAccessibleDescription(/Only a merchant name.*never searched/);
   fireEvent.click(toggle);
+  fireEvent.click(lookup);
   fireEvent.submit(toggle.closest("form") as HTMLFormElement);
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
       method: "PUT",
-      body: { enabled: true, mode: "ask_first", instructions: "", expected_revision: 0 },
+      body: {
+        enabled: true,
+        mode: "ask_first",
+        instructions: "",
+        payee_lookup: true,
+        expected_revision: 0,
+      },
     }),
     expect.any(Function),
   );
@@ -660,6 +672,7 @@ it("turns the assistant on from the panel, keeping its mode and instructions", a
       enabled: false,
       mode: "read_only",
       instructions: "Be brief.",
+      payee_lookup: false,
       revision: 4,
       provider: "OpenRouter, zero data retention",
       retention_days: 30,

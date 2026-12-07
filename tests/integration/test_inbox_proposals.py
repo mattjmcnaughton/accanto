@@ -7,6 +7,7 @@ the agent is Read only, or the owner stops it.
 """
 
 import asyncio
+import json
 import os
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
@@ -489,3 +490,156 @@ async def history_scenario():
     assert accepted["agent"] == "accepted" and "agent_proposed" not in accepted
     assert accepted["owner_chose"] == corrected["owner_chose"]
     await engine.dispose()
+
+
+@pytest.mark.parametrize("lookup", [True, False])
+def test_payee_lookup_searches_only_clean_merchant_names(lookup):
+    asyncio.run(lookup_scenario(lookup))
+
+
+async def lookup_scenario(lookup):
+    """Payee lookup (TDD 28): when on, unsure outflows are searched by their
+    cleaned merchant name only and re-proposed with the evidence; an outage
+    leaves the item unsure; people, inflows and amounts never reach a search.
+    When off, nothing is searched."""
+    from pydantic_ai.models.function import FunctionModel
+
+    from accanto.services.retrieval import StubRetriever
+
+    assert URL and URL.rsplit("/", 1)[-1].endswith("_test")
+    engine = create_async_engine(URL, hide_parameters=True)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db, db.begin():
+        user = await db.scalar(
+            insert(m.users)
+            .values(issuer="payee-lookup-test", subject=str(uuid4()))
+            .returning(m.users.c.id)
+        )
+        entity, entity_id = (
+            await db.execute(
+                insert(m.entities)
+                .values(owner_id=user, name="Synthetic lookup Entity", time_zone="UTC")
+                .returning(m.entities.c.uuid, m.entities.c.id)
+            )
+        ).one()
+        key = await issue_key(db, user, "Synthetic lookup test")
+        await db.execute(
+            insert(a.settings).values(
+                entity_id=entity_id, enabled=True, mode="ask_first", payee_lookup=lookup
+            )
+        )
+        source = await db.scalar(
+            insert(st.sources)
+            .values(
+                entity_id=entity_id,
+                kind="ynab",
+                external_ref=f"synthetic-{uuid4()}",
+                name="Synthetic source",
+                start_date=date(2026, 10, 1),
+            )
+            .returning(st.sources.c.id)
+        )
+        for ref, amount, payee in [
+            ("vendor", "-42.17", "SQ *Unknown Vendor 0412"),
+            ("vendor-again", "-13.00", "SQ *UNKNOWN VENDOR 9921"),
+            ("offline", "-9.00", "Unknown Offline Shop"),
+            ("person", "-60.00", "Zelle payment Unknown Person"),
+            ("payer", "75.00", "Unknown Payer"),
+            ("known", "-5.00", "Sample Grocer"),
+        ]:
+            day = date(2026, 10, 7)
+            await db.execute(
+                insert(st.staged).values(
+                    entity_id=entity_id,
+                    source_id=source,
+                    source_ref=ref,
+                    financial_date=day,
+                    latest=latest(ref, day, amount, payee),
+                )
+            )
+
+    config = settings.model_copy(
+        update={"agent_model": "stub", "browser_origin": "http://test"}
+    )
+    app = create_app()
+    app.state.auth_settings = config
+
+    async def dependency():
+        async with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_session] = dependency
+    prompts, search = [], StubRetriever()
+
+    def capture(messages, info):
+        prompts.append(
+            "".join(
+                str(part.content)
+                for message in messages
+                for part in message.parts
+                if getattr(part, "part_kind", "") == "user-prompt"
+            )
+        )
+        return inbox_proposals._stub(messages, info)
+
+    runner = JobRunner(
+        config,
+        sessions,
+        {
+            inbox_proposals.KIND: inbox_proposals.proposal_step(
+                config,
+                sessions,
+                lambda config, key: FunctionModel(capture),
+                lambda model: search,
+            )
+        },
+    )
+    prefix = f"/api/entities/{entity}/inbox"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {key['key']}"},
+    ) as client:
+        await client.post(f"{prefix}/proposal-run")
+        for _ in range(5):
+            await runner.tick()
+            await runner.registry.join()
+        view = (await client.get(f"{prefix}/proposal-run")).json()
+        items = {
+            i["source_ref"]: i
+            for i in (await client.get(prefix, params={"status": "waiting"})).json()
+        }
+    await engine.dispose()
+
+    assert view["run"]["state"] == "succeeded"
+    if not lookup:
+        assert search.queries == [] and len(prompts) == 1
+        assert items["vendor"]["proposal"]["category"] is None
+        return
+    # One search per cleaned name: no amounts, processor prefixes or references.
+    # Both vendor payees share one search, whichever item came first.
+    assert sorted(q.casefold() for q in search.queries) == [
+        "unknown offline shop",
+        "unknown vendor",
+    ]
+    assert view["run"]["counts"] == {
+        "proposed": 3,
+        "needs_you": 3,
+        "failed": 0,
+        "looked_up": 1,
+        "lookup_failed": 1,
+    }
+    # The second request carries only the looked-up items and fenced evidence.
+    assert len(prompts) == 2 and "<web_evidence>" in prompts[1]
+    again = json.loads(prompts[1].split("ITEMS:\n", 1)[1].split("\n\n", 1)[0])
+    assert {i["item_id"] for i in again} == {
+        items["vendor"]["id"],
+        items["vendor-again"]["id"],
+    }
+    for ref in ("vendor", "vendor-again"):
+        proposal = items[ref]["proposal"]
+        assert proposal["category"] == "spending"
+        assert proposal["rationale"] == "Looked up unknown-vendor.example.test."
+    for ref in ("offline", "person", "payer"):
+        assert items[ref]["proposal"]["category"] is None
+    assert items["known"]["proposal"]["category"] == "spending"

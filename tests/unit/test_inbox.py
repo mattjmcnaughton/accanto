@@ -10,6 +10,7 @@ from accanto.domains.inbox import (
     InboxRejectionError,
     StagedFacts,
     command_for,
+    lookup_name,
     synced_status,
     transition,
     validate_shape,
@@ -180,3 +181,36 @@ def test_source_changes_flag_recorded_items_and_never_unrecord_them():
     assert synced_status("recorded", deleted=False, changed=False) == "recorded"
     assert synced_status("waiting", deleted=True, changed=False) == "removed"
     assert synced_status("skipped", deleted=False, changed=True) == "skipped"
+
+
+@pytest.mark.parametrize(
+    ("payee", "name"),
+    [
+        ("SQ *BLUE HERON 0412", "BLUE HERON"),
+        ("TST* Sample Bakery #22", "Sample Bakery"),
+        ("PAYPAL *EXAMPLESTORE", "EXAMPLESTORE"),
+        ("7-ELEVEN 34567", "7-ELEVEN"),
+        ("Example Cafe, LLC", "Example Cafe LLC"),
+        # A star that is not a processor prefix is part of the name.
+        ("STAR*LIGHT CINEMA", "STAR LIGHT CINEMA"),
+        # Person-to-person, transfers, accounts and references never leave.
+        ("Zelle payment to Jordan", None),
+        ("Venmo Sample Person", None),
+        ("Transfer to Savings", None),
+        ("ACH DEBIT 123456789", None),
+        ("POS A1B2C3D4", None),
+        ("POS DEBIT Sample Hardware", "Sample Hardware"),
+        ("someone@example.test", None),
+        ("#4411 22", None),
+    ],
+)
+def test_lookup_name_keeps_only_a_merchant_name(payee, name):
+    assert lookup_name(payee, Decimal("-12.00"), "ordinary") == name
+
+
+def test_lookup_name_refuses_inflows_and_transfers():
+    # An inflow's payer may be a person or an employer; a transfer is the owner's.
+    assert lookup_name("Sample Grocer", Decimal("12.00"), "ordinary") is None
+    assert lookup_name("Sample Grocer", Decimal("0"), "ordinary") is None
+    assert lookup_name("Sample Grocer", Decimal("-12.00"), "card_payment") is None
+    assert lookup_name("Sample Grocer", Decimal("-0.01"), "ordinary") == "Sample Grocer"

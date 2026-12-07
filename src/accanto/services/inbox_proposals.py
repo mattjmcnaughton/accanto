@@ -21,12 +21,14 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
+from decimal import Decimal
 from functools import cache
 from typing import TYPE_CHECKING
 
 import structlog
 from sqlalchemy import func, select
 
+from accanto.domains.inbox import lookup_name
 from accanto.dtos import tools as t
 from accanto.models import inbox as st
 from accanto.models import monthly as m
@@ -42,6 +44,12 @@ from accanto.services.openrouter import (
     agent_model_id,
     resolve_model,
 )
+from accanto.services.retrieval import (
+    OpenRouterSearch,
+    RetrievalUnavailableError,
+    StubRetriever,
+    retrieve,
+)
 from accanto.services.savings import read_accounts
 from accanto.services.spending_subcategories import read_spending_subcategories
 from accanto.services.tags import read_tags
@@ -52,6 +60,8 @@ if TYPE_CHECKING:
 
 KIND = "inbox_proposals"
 CHUNK = 25
+# Payee lookup (TDD 28): web searches one step may run, for unsure items only.
+LOOKUPS_PER_STEP = 5
 log = structlog.get_logger(__name__)
 
 
@@ -341,7 +351,7 @@ async def _history(session, entity_id, items):
     return history
 
 
-def _prompt(items, options, agent_md, history=()):
+def _prompt(items, options, agent_md, history=(), evidence=None):
     facts = [
         {
             "item_id": str(it.id),
@@ -363,11 +373,82 @@ def _prompt(items, options, agent_md, history=()):
         parts.append(f"HISTORY:\n{json.dumps(history)}")
     if agent_md.strip():
         parts.append(f"AGENT.md (the owner's standing preferences):\n{agent_md}")
+    if evidence:
+        from accanto.agents.inbox_proposer import web_evidence_block
+
+        parts.append(web_evidence_block(evidence))
     return "\n\n".join(parts)
 
 
-def proposal_step(config, sessions, model_resolver=None):
-    """The job handler for `inbox_proposals`, bound to sessions and config."""
+def _unsure(answer) -> bool:
+    return answer is None or not (answer.category or answer.skip or answer.refund_of)
+
+
+async def _look_up(retriever, items, answers):
+    """Web evidence per item_id for up to LOOKUPS_PER_STEP unsure outflows.
+    Only the cleaned merchant name leaves Accanto, once per name; an outage
+    leaves the item as it was (counted, never logged with the name)."""
+    names: dict[str, tuple[str, list]] = {}
+    for it in items:
+        if not _unsure(answers.get(it.id)):
+            continue
+        name = lookup_name(it.payee, Decimal(it.amount), it.kind)
+        if name is None:
+            continue
+        folded = name.casefold()
+        if folded not in names and len(names) >= LOOKUPS_PER_STEP:
+            continue
+        names.setdefault(folded, (name, []))[1].append(it)
+    evidence, counts = {}, {"looked_up": 0, "lookup_failed": 0}
+    for name, matched in names.values():
+        try:
+            documents = await retrieve(retriever, name)
+        except RetrievalUnavailableError:
+            counts["lookup_failed"] += 1
+            continue
+        counts["looked_up"] += 1
+        if documents:
+            for it in matched:
+                evidence[str(it.id)] = documents
+    return evidence, counts
+
+
+async def _with_lookups(retriever, items, answers, options, agent_md, history, model):
+    """Payee lookup (TDD 28): re-propose looked-up items with their evidence.
+    Any failure keeps the first answers, so a run never fails for a lookup."""
+    from pydantic_ai.usage import UsageLimits
+
+    evidence, counts = await _look_up(retriever, items, answers)
+    if not evidence:
+        return answers, counts
+    again = [it for it in items if str(it.id) in evidence]
+    try:
+        result = await _agent().run(
+            _prompt(again, options, agent_md, history, evidence),
+            model=model,
+            usage_limits=UsageLimits(request_limit=2),
+        )
+    except Exception as error:
+        log.warning("payee_lookup_model_failed", error=type(error).__name__)
+        counts["lookup_failed"] += len(evidence)
+        return answers, counts
+    allowed = {it.id for it in again}
+    return {
+        **answers,
+        **{p.item_id: p for p in result.output.proposals if p.item_id in allowed},
+    }, counts
+
+
+def proposal_step(config, sessions, model_resolver=None, retriever_factory=None):
+    """The job handler for `inbox_proposals`, bound to sessions and config.
+    retriever_factory(model) builds the Payee lookup retriever (TDD 28)."""
+
+    def retriever(built_model):
+        if retriever_factory is not None:
+            return retriever_factory(built_model)
+        if agent_model_id(config) == STUB_MODEL_ID:
+            return StubRetriever()
+        return OpenRouterSearch(built_model)
 
     def model(key):
         if model_resolver is not None:
@@ -402,9 +483,11 @@ def proposal_step(config, sessions, model_resolver=None):
                     key = await agent_keys.model_key(session, actor.user_id, config)
                 except RejectionError as error:
                     raise StepError(error.code) from None
-                agent_md = (await agent_settings.current(session, entity["id"]))[
-                    "instructions"
-                ]
+                current = await agent_settings.current(session, entity["id"])
+                agent_md, payee_lookup = (
+                    current["instructions"],
+                    current["payee_lookup"],
+                )
             rows = await inbox.read_inbox(
                 session,
                 actor,
@@ -429,10 +512,12 @@ def proposal_step(config, sessions, model_resolver=None):
             history = await _history(session, entity["id"], items)
         from pydantic_ai.usage import UsageLimits
 
+        lookups = {}
         try:
+            built = model(key)
             result = await _agent().run(
                 _prompt(items, options, agent_md, history),
-                model=model(key),
+                model=built,
                 usage_limits=UsageLimits(request_limit=2),
             )
             answers = {p.item_id: p for p in result.output.proposals}
@@ -441,8 +526,12 @@ def proposal_step(config, sessions, model_resolver=None):
         except Exception as error:
             log.warning("inbox_proposal_model_failed", error=type(error).__name__)
             raise StepError("upstream_error") from None
+        if payee_lookup:
+            answers, lookups = await _with_lookups(
+                retriever(built), items, answers, options, agent_md, history, built
+            )
 
-        counts = {"proposed": 0, "needs_you": 0, "failed": 0}
+        counts = {"proposed": 0, "needs_you": 0, "failed": 0, **lookups}
         for it in items:
             answer = answers.get(it.id)
             body = (
@@ -495,11 +584,13 @@ async def _propose(sessions, actor, entity_uuid, run, it, body):
 # The deterministic stand-in (AGENT_MODEL=stub) --------------------------------
 
 _ITEMS = re.compile(r"^ITEMS:\n(.*)$", re.M)
+_EVIDENCE = re.compile(r"^<web_evidence>\n(.*)\n</web_evidence>$", re.M)
 
 
 def _stub(messages, info: "AgentInfo") -> "ModelResponse":
-    """Transfers are skipped, payees with "Unknown" stay unsure, other outflows
-    are guilt-free spending and inflows unassigned income."""
+    """Transfers are skipped, items with web evidence are guilt-free spending,
+    payees with "Unknown" stay unsure, other outflows are guilt-free spending
+    and inflows unassigned income."""
     text = "".join(
         str(part.content)
         for message in messages
@@ -508,13 +599,20 @@ def _stub(messages, info: "AgentInfo") -> "ModelResponse":
     )
     match = _ITEMS.search(text)
     items = json.loads(match.group(1)) if match else []
+    found = _EVIDENCE.search(text)
+    evidence = json.loads(found.group(1)) if found else {}
     proposals = []
     for item in items:
         base = {"item_id": item["item_id"]}
         payee = item["payee"]["untrusted"]
         if item["kind"] != "ordinary":
             proposals.append({**base, "skip": True, "rationale": "Stub: a transfer."})
-        elif "Unknown" in payee:
+        elif evidence.get(item["item_id"]):
+            domain = evidence[item["item_id"]][0]["domain"]
+            proposals.append(
+                {**base, "category": "spending", "rationale": f"Looked up {domain}."}
+            )
+        elif "unknown" in payee.lower():
             proposals.append({**base, "rationale": "Not sure: stub cannot tell."})
         elif item["amount"].startswith("-"):
             proposals.append(
