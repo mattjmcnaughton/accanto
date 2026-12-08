@@ -141,6 +141,35 @@ class Component(Output):
     amount: Amount | None
 
 
+class MissingLine(Output):
+    """A planned line with no entry; id and name None: a category with neither."""
+
+    category: Category
+    id: UUID | None
+    name: "Untrusted | None"
+
+
+class CashFlow(Output):
+    """Recorded net cash flow so far: net income less the five outflow categories.
+
+    An unknown category is None, never zero; while incomplete the figures are what
+    is recorded so far, and missing names what is still unknown.
+    """
+
+    income: Amount | None
+    outflows: dict[str, Amount | None]
+    total_out: Amount | None
+    net: Amount | None
+    savings_funded: Amount | None
+    net_without_savings_funded: Amount | None
+    built: Amount | None = Field(
+        description="Built this month: new saving plus investment contributions, "
+        "less outflows funded from savings. Not a change in net worth."
+    )
+    incomplete: bool
+    missing: list[MissingLine]
+
+
 class Metric(Output):
     key: str
     basis: Literal["planned", "actual"]
@@ -152,6 +181,7 @@ class Metric(Output):
     percentage: Amount | None
     unavailable_reason: str | None
     components: list[Component]
+    missing: list[MissingLine] = []
 
 
 class MonthlyReview(Output):
@@ -159,6 +189,7 @@ class MonthlyReview(Output):
     version_id: UUID
     categories: list[CategoryComparison]
     summary: Summary
+    cash_flow: CashFlow
     metrics: list[Metric]
 
 
@@ -236,14 +267,27 @@ def project_review(result) -> MonthlyReview:
             for comparison in (result["comparison"][category],)
         ],
         summary=Summary(**_select(Summary, result["summary"])),
+        cash_flow=CashFlow(
+            **_select(CashFlow, result["cash_flow"])
+            | {
+                "missing": [
+                    MissingLine(**_select(MissingLine, line))
+                    for line in result["cash_flow"]["missing"]
+                ]
+            }
+        ),
         metrics=[
             Metric(
-                **_select(Metric, metric)
+                **_select(Metric, {"missing": [], **metric})
                 | {
                     "components": [
                         Component(**_select(Component, component))
                         for component in metric["components"]
-                    ]
+                    ],
+                    "missing": [
+                        MissingLine(**_select(MissingLine, line))
+                        for line in metric.get("missing", [])
+                    ],
                 }
             )
             for metric in result["metrics"]

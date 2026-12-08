@@ -662,6 +662,16 @@ income difference `null`; no spending entries makes spending actual/difference
 `null`. Explicit zero entries are known zero. This partial slice does not claim a
 complete cashflow or savings result.
 
+`cash_flow` is the Recorded net cash flow so far: `income`, `outflows` (one
+amount per outflow category, `null` when unknown, never zero), `total_out` (the
+known outflows), `net` (`null` without income), `savings_funded`,
+`net_without_savings_funded`, `built` (Built this month: saving plus investing
+less `savings_funded`), `incomplete`, and `missing`, the lines that leave an
+amount unknown as `{category, id, name}`; `id` and `name` are `null` for a
+category with no entry and no planned line. Each actual metric also carries
+`missing`: the lines behind its `unavailable_reason`, empty when it is
+available.
+
 Review response `version` contains the saved destination and funding lines.
 `expected` exposes saving, investing, giving, savings funding, funding and
 allocation totals from the selected version. `differences` exposes saving,

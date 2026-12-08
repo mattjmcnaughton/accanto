@@ -829,7 +829,13 @@ export function Workspace({
                   />
                 )}
                 {screen === "review" && (
-                  <MonthlyReview key={month} {...props} month={month} go={(to) => go(to)} />
+                  <MonthlyReview
+                    key={month}
+                    {...props}
+                    month={month}
+                    go={(to) => go(to)}
+                    ask={(ask) => toAssistant({ ask })}
+                  />
                 )}
                 {screen === "inbox" && (
                   <Inbox

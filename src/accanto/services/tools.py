@@ -1757,8 +1757,10 @@ CATALOG: tuple[CatalogTool, ...] = (
     ),
     _read(
         "get_monthly_review",
-        "A month's Review: planned, recorded and differences per category, with "
-        "the count of inbox items still waiting. Month is the first day.",
+        "A month's Review: planned, recorded and differences per category, its "
+        "cash flow and Built this month, the lines with no entry that leave "
+        "amounts unknown, and the count of inbox items still waiting. Month is "
+        "the first day.",
         t.MonthInput,
         t.ReviewView,
         get_monthly_review,

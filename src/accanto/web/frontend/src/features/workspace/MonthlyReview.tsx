@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { destinations } from "../../lib/destinations";
 import { fmtMonth, fmtShort, monthName, plural } from "../../lib/format";
 import { type PlanGroup, type PlanRevision, monthly } from "../../lib/monthly";
 import { confirmInAppNavigation } from "../../lib/recoverableWrite";
@@ -21,7 +22,13 @@ const latestSaved = (plans: PlanGroup[], uuid: string) =>
     .reduce<PlanRevision | undefined>((a, r) => (a && a.number >= r.number ? a : r), undefined);
 
 /** The shell owns the month: changing it remounts the Review, after the unsaved-change guard. */
-export function MonthlyReview(p: ScreenProps & { month?: string; go?: (to: Screen) => void }) {
+/** The question "Ask Vicino" sends about a month, in the owner's own words from use. */
+export const askAboutMonth = (name: string) =>
+  `Can you help me understand ${name}? What was our cash flow in and out, where did it go across fixed costs, spending, saving, investing and giving, with and without anything funded from savings, and are we on target with the Plan or should we adjust anything?`;
+
+export function MonthlyReview(
+  p: ScreenProps & { month?: string; go?: (to: Screen) => void; ask?: (question: string) => void },
+) {
   const month = p.month ?? p.entity.today.slice(0, 7);
   const priorMonth = previousMonth(month);
   const [reload, setReload] = useState(0);
@@ -131,24 +138,69 @@ export function MonthlyReview(p: ScreenProps & { month?: string; go?: (to: Scree
       p.dirty(false),
     );
   };
-  /** An answered unknown is an ordinary entry, recorded through the same write as Activity. */
-  const resolve = ({ category, id, amount }: Resolution) => {
-    if (p.busy || category === "investing" || category === "giving") return;
-    p.save(
-      monthly.createActivity(p.entity.id, {
-        date: defaultDate(month, p.entity.today),
-        category,
-        amount,
-        source_id: category === "income" ? id : null,
-        fixed_cost_id: category === "fixed_cost" ? id : null,
-        debt_account_id: null,
-        note: amount === "0.00" ? "Nothing this month" : "",
-        saving_goal_id: category === "saving" ? id : null,
-      }),
-      // The shell clears the unsaved flag on any confirmed write; an unsaved note keeps it.
-      () => p.dirty(editedRef.current),
-    );
+  /**
+   * An answered unknown is an ordinary entry, recorded through the same write as Activity,
+   * Investments or Giving. The shell clears the unsaved flag on any confirmed write; an
+   * unsaved note keeps it.
+   */
+  const record = ({ category, id, amount }: Resolution, confirmed: () => void) => {
+    const date = defaultDate(month, p.entity.today);
+    const note = amount === "0.00" ? "Nothing this month" : "";
+    const done = () => {
+      p.dirty(editedRef.current);
+      confirmed();
+    };
+    if (category === "investing" || category === "giving")
+      p.save(
+        destinations.record(p.entity.id, category === "investing" ? "investment" : "giving", {
+          date,
+          amount,
+          investment_id: category === "investing" ? id : null,
+          giving_recipient_id: category === "giving" ? id : null,
+          note,
+          is_adjustment: false,
+        }),
+        done,
+      );
+    else
+      p.save(
+        monthly.createActivity(p.entity.id, {
+          date,
+          category,
+          amount,
+          source_id: category === "income" ? id : null,
+          fixed_cost_id: category === "fixed_cost" ? id : null,
+          debt_account_id: null,
+          note,
+          saving_goal_id: category === "saving" ? id : null,
+        }),
+        done,
+      );
   };
+  const resolve = (resolution: Resolution) => {
+    if (!p.busy) record(resolution, () => {});
+  };
+  /**
+   * "Nothing this month" for every unknown line: one zero entry per line, one write at a
+   * time through the shell. A write that fails stops the rest, and the shell offers its retry.
+   */
+  const [queue, setQueue] = useState<Resolution[]>([]);
+  const inflight = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Each settled write is the trigger.
+  useEffect(() => {
+    if (!queue.length || p.busy) return;
+    if (inflight.current) {
+      // The last write settled without confirming: stop here.
+      inflight.current = false;
+      setQueue([]);
+      return;
+    }
+    inflight.current = true;
+    record(queue[0], () => {
+      inflight.current = false;
+      setQueue((rest) => rest.slice(1));
+    });
+  }, [queue, p.busy]);
   const canChoose =
     state.kind === "empty" &&
     (previous.kind === "ready" || previous.kind === "empty") &&
@@ -200,6 +252,16 @@ export function MonthlyReview(p: ScreenProps & { month?: string; go?: (to: Scree
               : undefined
           }
         >
+          {p.ask && (
+            <button
+              type="button"
+              className="btn sm"
+              disabled={p.busy}
+              onClick={() => p.ask?.(askAboutMonth(fmtMonth(month)))}
+            >
+              Ask Vicino about {name}
+            </button>
+          )}
           {status && (
             <span
               className={`chip${status === "Reviewed" ? " good" : status === "Changed since review" ? " warn" : ""}`}
@@ -338,6 +400,7 @@ export function MonthlyReview(p: ScreenProps & { month?: string; go?: (to: Scree
             ended={ended}
             busy={p.busy || refreshing}
             resolve={resolve}
+            fillAll={(all) => !p.busy && !queue.length && setQueue(all)}
             open={(uuid) => !p.busy && setEntry(uuid)}
             onHelp={() => setHelp(true)}
           />

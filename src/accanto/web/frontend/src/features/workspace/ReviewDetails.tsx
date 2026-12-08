@@ -9,7 +9,7 @@ import {
   parseMoney,
   plural,
 } from "../../lib/format";
-import type { Activity, Metric, ReviewResult } from "../../lib/monthly";
+import type { Activity, CashFlow, Metric, MissingLine, ReviewResult } from "../../lib/monthly";
 import { Meter } from "../../ui";
 import { useGridKeys } from "./useGridKeys";
 
@@ -31,7 +31,13 @@ export type ReviewView = Pick<
   Partial<
     Pick<
       ReviewResult,
-      "comparison" | "summary" | "metrics" | "expected" | "differences" | "destination_comparisons"
+      | "comparison"
+      | "summary"
+      | "metrics"
+      | "expected"
+      | "differences"
+      | "destination_comparisons"
+      | "cash_flow"
     >
   >;
 type Amount = string | null | undefined;
@@ -338,6 +344,55 @@ const entryName = (entry: Entry) =>
     .filter(Boolean)
     .join(", ");
 
+/** Whether the Review can record an entry for this unknown line where it sits. */
+export const answerable = (category: Category, line: ReviewLine) =>
+  category === "spending" || line.id !== null;
+
+/**
+ * Every unknown line the Review can answer, once each: "Nothing this month" for all of
+ * them records one zero entry per line.
+ */
+export function unanswered(sections: ReviewSection[]): Resolution[] {
+  const seen = new Set<string>();
+  return sections.flatMap((s) =>
+    s.unknown
+      .filter((line) => answerable(s.category, line))
+      .filter((line) => {
+        const key = `${s.category}/${line.id}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((line) => ({ category: s.category, id: line.id, name: line.name, amount: "0.00" })),
+  );
+}
+
+/** The lines with no entry behind an unknown figure, each a link to its section. */
+function Gaps({ missing, show }: { missing?: MissingLine[]; show?: (c: Category) => void }) {
+  if (!missing?.length) return null;
+  return (
+    <span className="cap ar-gaps">
+      No entry for{" "}
+      {missing.map((gap, index) => {
+        const label = gap.name ?? `${names[gap.category]} (nothing recorded)`;
+        return (
+          <span key={`${gap.category}/${gap.id}`}>
+            {index > 0 && ", "}
+            {show ? (
+              <button type="button" className="disclose" onClick={() => show(gap.category)}>
+                {label}
+              </button>
+            ) : (
+              label
+            )}
+          </span>
+        );
+      })}
+      .
+    </span>
+  );
+}
+
 type AskProps = {
   section: ReviewSection;
   busy: boolean;
@@ -393,13 +448,7 @@ function Ask({
 }: AskProps & { line: ReviewLine; grouped?: boolean }) {
   const [other, setOther] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const answerable =
-    resolve &&
-    (section.category === "spending" ||
-      (line.id !== null &&
-        (section.category === "income" ||
-          section.category === "fixed_cost" ||
-          section.category === "saving")));
+  const canAnswer = Boolean(resolve) && answerable(section.category, line);
   const record = (amount: string) =>
     resolve?.({ category: section.category, id: line.id, name: line.name, amount });
   const planned = cents(line.planned);
@@ -411,11 +460,8 @@ function Ask({
           : ended
             ? `${line.name} has no entry.`
             : `${line.name} has no entry yet.`}
-        {!answerable &&
-          (section.category === "investing" || section.category === "giving") &&
-          ` Record it in ${section.category === "investing" ? "Investments" : "Giving"}.`}
       </span>
-      {answerable && other === null && (
+      {canAnswer && other === null && (
         <>
           {section.category !== "spending" && planned !== null && planned > 0 && (
             <button
@@ -440,7 +486,7 @@ function Ask({
           </button>
         </>
       )}
-      {answerable && other !== null && (
+      {canAnswer && other !== null && (
         <form
           className="ar-other"
           onSubmit={(e) => {
@@ -575,7 +621,16 @@ function LineRows({ line, entries }: { line: ReviewLine; entries: ReactNode[] })
 }
 
 /** Ratio cards: each shows its actual and planned figures and the amounts behind them. */
-export function Metrics({ metrics, title }: { metrics: Metric[]; title: string }) {
+export function Metrics({
+  metrics,
+  title,
+  show,
+}: {
+  metrics: Metric[];
+  title: string;
+  /** Opens a section, from a missing line's link. */
+  show?: (category: Category) => void;
+}) {
   const [all, setAll] = useState(false);
   // Keys carry their basis ("planned:…", "actual:…"); a card pairs both bases of one ratio.
   const ratio = (metric: Metric) => metric.key.replace(/^(planned|actual):/, "");
@@ -614,6 +669,7 @@ export function Metrics({ metrics, title }: { metrics: Metric[]; title: string }
                     ? `Unavailable: ${actual.unavailable_reason}`
                     : `${formula(actual)} recorded`}
               </span>
+              {actual?.unavailable_reason && <Gaps missing={actual.missing} show={show} />}
               {planned && (
                 <span className="cap">
                   Planned {figure(planned)}: {formula(planned)}
@@ -649,6 +705,73 @@ export function Metrics({ metrics, title }: { metrics: Metric[]; title: string }
   );
 }
 
+const outflowNames: Array<[keyof CashFlow["outflows"], string]> = [
+  ["fixed_cost", "Fixed costs"],
+  ["spending", "Guilt-free spending"],
+  ["saving", "Saving"],
+  ["investing", "Investing"],
+  ["giving", "Giving"],
+];
+
+/**
+ * Money in and out for the month: recorded so far until every line has an entry. An
+ * unknown category reads Unknown, never zero, and its missing lines link to their sections.
+ */
+export function CashFlowCard({
+  flow,
+  show,
+}: {
+  flow: CashFlow;
+  show?: (category: Category) => void;
+}) {
+  const used = cents(flow.savings_funded);
+  const figure = (label: string, value: Amount, note?: string) => (
+    <div className="ar-flow-fig">
+      <span className="cap">{label}</span>
+      <b className="fig">{formatMoney(value)}</b>
+      {note && <small className="cap">{note}</small>}
+    </div>
+  );
+  return (
+    <section className="card pad ar-flow" aria-label="Cash flow">
+      <h2 className="h2">
+        Cash flow <span>{flow.incomplete ? "Recorded so far, incomplete" : "Recorded"}</span>
+      </h2>
+      <div className="ar-flow-figs">
+        {figure("In", flow.income, "Net income")}
+        {figure("Out", flow.total_out, "All five outflows")}
+        {figure("Net", flow.net, "In minus out")}
+        {figure(
+          "Built this month",
+          flow.built,
+          "Saved and invested, less what savings paid for. Not net worth.",
+        )}
+      </div>
+      <dl className="ar-strip">
+        {outflowNames.map(([key, name]) => (
+          <div key={key}>
+            <dt>{name}</dt>
+            <dd>{formatMoney(flow.outflows[key])}</dd>
+          </div>
+        ))}
+        {used !== null && used !== 0 && (
+          <>
+            <div>
+              <dt>Paid from savings</dt>
+              <dd>{formatMoney(flow.savings_funded)}</dd>
+            </div>
+            <div>
+              <dt>Net without savings-funded outflows</dt>
+              <dd>{formatMoney(flow.net_without_savings_funded)}</dd>
+            </div>
+          </>
+        )}
+      </dl>
+      <Gaps missing={flow.missing} show={show} />
+    </section>
+  );
+}
+
 function Strip({ label, items }: { label: string; items: Array<[string, string]> }) {
   return (
     <section className="card pad" aria-label={label}>
@@ -672,6 +795,7 @@ export function ReviewDetails({
   ended = true,
   busy = false,
   resolve,
+  fillAll,
   open: openEntry,
   onHelp,
 }: {
@@ -681,6 +805,8 @@ export function ReviewDetails({
   ended?: boolean;
   busy?: boolean;
   resolve?: (resolution: Resolution) => void;
+  /** Records "Nothing this month" for every unknown line at once, after the month ends. */
+  fillAll?: (resolutions: Resolution[]) => void;
   /** Opens an entry listed under a section to view or edit it. */
   open?: (uuid: string) => void;
   onHelp?: () => void;
@@ -696,6 +822,17 @@ export function ReviewDetails({
     setSelected(category);
     requestAnimationFrame(() => document.getElementById(`review-step-${category}`)?.focus());
   };
+  /** A missing line's link: shows its section's lines and moves there. */
+  const show = (category: Category) => {
+    setOpen((current) => (current.includes(category) ? current : [...current, category]));
+    setSelected(category);
+    requestAnimationFrame(() => {
+      const step = document.getElementById(`review-step-${category}`);
+      step?.scrollIntoView?.({ block: "center" });
+      step?.focus();
+    });
+  };
+  const nothing = ended && resolve && fillAll ? unanswered(sections) : [];
   function onKey(e: KeyboardEvent, category: Category, index: number) {
     gridKeys(e, {
       rowId: category,
@@ -709,6 +846,22 @@ export function ReviewDetails({
   }
   return (
     <>
+      {review.cash_flow && <CashFlowCard flow={review.cash_flow} show={show} />}
+      {nothing.length > 1 && (
+        <output className="ar-banner">
+          <span>
+            {plural(nothing.length, "line")} with no entry: {nothing.map((r) => r.name).join(", ")}.
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={busy}
+            onClick={() => fillAll?.(nothing)}
+          >
+            Nothing this month for all {nothing.length}
+          </button>
+        </output>
+      )}
       <div className="card" aria-describedby="review-keys">
         {sections.map((s, index) => {
           const expanded = open.includes(s.category);
@@ -808,7 +961,9 @@ export function ReviewDetails({
           </div>
         </section>
       )}
-      {review.metrics && <Metrics title="Planned and actual metrics" metrics={review.metrics} />}
+      {review.metrics && (
+        <Metrics title="Planned and actual metrics" metrics={review.metrics} show={show} />
+      )}
       {(summary || "savings_used" in actual || expected) && (
         <div className="grid2 ar-strips">
           {(summary || "savings_used" in actual) && (

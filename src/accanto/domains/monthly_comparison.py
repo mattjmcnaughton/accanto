@@ -153,8 +153,73 @@ def summary(comparisons, entries):
     }
 
 
+CATEGORIES = ("income", "fixed_cost", "spending", "saving", "investing", "giving")
+
+
+def missing_lines(comparisons, categories):
+    """What keeps these categories unknown: each planned line with no entry, and a
+    category with no entry and no planned line as one gap whose id and name are None."""
+    gaps = []
+    for category in categories:
+        value = comparisons[category]
+        lines = [
+            {"category": category, "id": item["id"], "name": item["name"]}
+            for item in value.get("items", [])
+            if item["recorded"] is None
+        ]
+        if not lines and value["recorded"] is None:
+            lines = [{"category": category, "id": None, "name": None}]
+        gaps += lines
+    return gaps
+
+
+def cash_flow(comparisons, amounts):
+    """Recorded net cash flow and Built this month, from what is recorded so far.
+
+    An unknown category stays None, never zero; `incomplete` and `missing` say what
+    is still unknown, so the figures read as recorded so far until it is empty.
+    """
+
+    def recorded(category):
+        value = comparisons[category]["recorded"]
+        return None if value is None else Decimal(value)
+
+    income = recorded("income")
+    outflows = {category: recorded(category) for category in CATEGORIES[1:]}
+    known = [amount for amount in outflows.values() if amount is not None]
+    out = sum(known, ZERO) if known else None
+    used = Decimal(amounts["savings_used"] or ZERO)
+    net = None if income is None else income - (out or ZERO)
+    built = (
+        None
+        if outflows["saving"] is None and outflows["investing"] is None
+        else (outflows["saving"] or ZERO) + (outflows["investing"] or ZERO) - used
+    )
+
+    def text(value):
+        return None if value is None else str(value)
+
+    return {
+        "income": text(income),
+        "outflows": {category: text(value) for category, value in outflows.items()},
+        "total_out": text(out),
+        "net": text(net),
+        "savings_funded": amounts["savings_used"],
+        "net_without_savings_funded": text(None if net is None else net + used),
+        "built": text(built),
+        "incomplete": any(comparisons[c]["incomplete"] for c in CATEGORIES),
+        "missing": missing_lines(comparisons, CATEGORIES),
+    }
+
+
 def ratio(
-    basis, numerator_label, numerator, denominator_label, denominator, components=None
+    basis,
+    numerator_label,
+    numerator,
+    denominator_label,
+    denominator,
+    components=None,
+    missing=(),
 ):
     reason = (
         "Required amount is unknown or incomplete."
@@ -180,6 +245,8 @@ def ratio(
         else None,
         "unavailable_reason": reason,
         "components": components or [],
+        # The lines with no entry that make a required amount unknown.
+        "missing": list(missing) if numerator is None or denominator is None else [],
     }
 
 
@@ -229,6 +296,17 @@ def actual_metrics(comparisons, amounts):
         if not comparisons["fixed_cost"]["incomplete"]
         else None
     )
+
+    def gaps(*categories):
+        return missing_lines(comparisons, ("income", *categories))
+
+    # Net saving waits on every outflow's planned lines, but on an unplanned
+    # category only when it is guilt-free spending (see summary).
+    net_saving_gaps = gaps("saving", "spending") + [
+        gap
+        for gap in missing_lines(comparisons, ("fixed_cost", "investing", "giving"))
+        if gap["id"] is not None
+    ]
     return [
         ratio(
             "actual",
@@ -237,16 +315,26 @@ def actual_metrics(comparisons, amounts):
             "net income",
             income,
             [{"name": "Recorded same-month net income", "amount": income}],
+            missing,
         )
-        for label, amount in (
-            ("All fixed costs", fixed),
-            ("Income-funded fixed costs", amounts["income_funded_fixed_cost"]),
-            ("New saving", amounts["new_saving"]),
-            ("Net saving", amounts["net_saving"]),
-            ("All investment contributions", amounts["total_investing"]),
+        for label, amount, missing in (
+            ("All fixed costs", fixed, gaps("fixed_cost")),
+            (
+                "Income-funded fixed costs",
+                amounts["income_funded_fixed_cost"],
+                gaps("fixed_cost"),
+            ),
+            ("New saving", amounts["new_saving"], gaps("saving")),
+            ("Net saving", amounts["net_saving"], net_saving_gaps),
+            (
+                "All investment contributions",
+                amounts["total_investing"],
+                gaps("investing"),
+            ),
             (
                 "Income-funded investment contributions",
                 amounts["income_funded_investing"],
+                gaps("investing"),
             ),
         )
     ]

@@ -189,6 +189,30 @@ export interface Metric {
   percentage: DecimalString | null;
   unavailable_reason: string | null;
   components: Array<{ name: string; amount: DecimalString | null }>;
+  /** Lines with no entry that leave a required amount unknown. */
+  missing?: MissingLine[];
+}
+/** A planned line with no entry; id and name null: a category with no entry and no line. */
+export interface MissingLine {
+  category: "income" | "fixed_cost" | "spending" | "saving" | "investing" | "giving";
+  id: UUID | null;
+  name: string | null;
+}
+/** Recorded net cash flow so far; an unknown category is null, never zero. */
+export interface CashFlow {
+  income: DecimalString | null;
+  outflows: Record<
+    "fixed_cost" | "spending" | "saving" | "investing" | "giving",
+    DecimalString | null
+  >;
+  total_out: DecimalString | null;
+  net: DecimalString | null;
+  savings_funded: DecimalString | null;
+  net_without_savings_funded: DecimalString | null;
+  /** New saving plus investment contributions, less outflows funded from savings. */
+  built: DecimalString | null;
+  incomplete: boolean;
+  missing: MissingLine[];
 }
 export interface ComparisonGroup {
   planned: DecimalString | null;
@@ -234,6 +258,7 @@ export interface ReviewResult {
     income_funded_fixed_cost: DecimalString | null;
   };
   metrics?: Metric[];
+  cash_flow?: CashFlow;
   review: {
     uuid: UUID;
     month: IsoDate;

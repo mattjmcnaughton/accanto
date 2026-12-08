@@ -924,6 +924,12 @@ def test_signed_in_workspace(tmp_path):
         expect_section("Saving", "$200.00")
         expect_section("Investing", "$1,000.00")
         expect_section("Giving", "$75.00")
+        # Cash flow: out is the five known outflows (308.33 + 1,275 + 200 +
+        # 1,000 + 75); with no income entry the net stays Unknown, not zero.
+        flow = browser("get", "text", "section[aria-label='Cash flow']")
+        assert "Recorded so far, incomplete" in flow, flow
+        assert "$2,858.33" in flow, flow
+        assert "Unknown" in flow and "No entry for" in flow, flow
         fixed_ratio = "article[aria-label='All fixed costs ÷ actual net income']"
         browser("click", f"{fixed_ratio} summary")
         ratio_text = browser("get", "text", fixed_ratio)

@@ -401,8 +401,9 @@ it("shows saved destination expectations and category differences in Review", as
   expect(within(retirement).getAllByText("Unknown")).toHaveLength(2);
   expect(retirement.textContent).toContain("$100.00");
   expect(screen.getByRole("row", { name: /Community Fund/ }).textContent).toContain("$400.00");
-  // Destinations are recorded elsewhere, so their questions point there instead of writing.
-  expect(screen.getByText(/Retirement has no entry.*Record it in Investments\./)).toBeDefined();
+  // Destination lines answer where they sit too, through the destination's own write.
+  expect(screen.getByText(/Retirement has no entry/)).toBeDefined();
+  expect(screen.queryByText(/Record it in Investments/)).toBeNull();
   const funding = within(screen.getByLabelText("Planned funding"));
   expect(funding.getByText("$1,000.00")).toBeDefined();
 });
@@ -617,4 +618,112 @@ it("keeps an opened entry's unsaved changes apart from the Review note", async (
   expect(vi.mocked(p.dirty).mock.lastCall).toEqual([true]);
   dialog = await open();
   expect((within(dialog).getByLabelText("Amount (USD)") as HTMLInputElement).value).toBe("42.50");
+});
+
+it("records a zero investing entry through Investments, not Activity", async () => {
+  const planned = {
+    ...version,
+    investments: [{ destination_id: "invest", destination_name: "Retirement", amount: "100.00" }],
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
+    String(path).endsWith("/plans")
+      ? json(plans)
+      : json({
+          ...review,
+          version: planned,
+          destination_comparisons: {
+            saving_goals: [],
+            giving: [],
+            investments: [
+              {
+                destination_id: "invest",
+                destination_name: "Retirement",
+                planned: "100.00",
+                recorded: null,
+                difference: null,
+              },
+            ],
+          },
+        }),
+  );
+  const p = props();
+  render(<MonthlyReview {...p} month="2026-10" />);
+  const investing = await screen.findByRole("region", { name: "Investing" });
+  fireEvent.click(within(investing).getByRole("button", { name: "Nothing this month" }));
+  expect(p.save).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      method: "POST",
+      path: "/api/entities/entity/investment-activity",
+      body: expect.objectContaining({
+        investment_id: "invest",
+        giving_recipient_id: null,
+        amount: "0.00",
+        date: "2026-10-31",
+      }),
+    }),
+    expect.any(Function),
+  );
+});
+it("fills every unknown line with Nothing this month, one write after another", async () => {
+  const planned = {
+    ...version,
+    giving: [{ destination_id: "recipient", destination_name: "Community Fund", amount: "40.00" }],
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
+    String(path).endsWith("/plans")
+      ? json(plans)
+      : json({
+          ...review,
+          version: planned,
+          destination_comparisons: {
+            saving_goals: [],
+            investments: [],
+            giving: [
+              {
+                destination_id: "recipient",
+                destination_name: "Community Fund",
+                planned: "40.00",
+                recorded: null,
+                difference: null,
+              },
+            ],
+          },
+        }),
+  );
+  const confirmations: Array<() => void> = [];
+  const p = { ...props(), save: vi.fn((_spec, confirmed) => confirmations.push(confirmed)) };
+  render(<MonthlyReview {...p} month="2026-10" />);
+  // Salary, guilt-free spending and Community Fund have no entry.
+  fireEvent.click(await screen.findByRole("button", { name: "Nothing this month for all 3" }));
+  await waitFor(() => expect(p.save).toHaveBeenCalledTimes(1));
+  expect(p.save.mock.calls[0][0].body).toMatchObject({ category: "income", amount: "0.00" });
+  confirmations[0]();
+  await waitFor(() => expect(p.save).toHaveBeenCalledTimes(2));
+  expect(p.save.mock.calls[1][0].body).toMatchObject({ category: "spending", amount: "0.00" });
+  confirmations[1]();
+  await waitFor(() => expect(p.save).toHaveBeenCalledTimes(3));
+  expect(p.save.mock.calls[2][0].path).toContain("/giving-activity");
+  expect(p.save.mock.calls[2][0].body).toMatchObject({ giving_recipient_id: "recipient" });
+  confirmations[2]();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(p.save).toHaveBeenCalledTimes(3);
+});
+it("offers no fill-all while the month is still running", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
+    String(path).endsWith("/plans") ? json(plans) : json(review),
+  );
+  render(<MonthlyReview {...props()} />);
+  await screen.findByRole("region", { name: "Net income" });
+  expect(screen.queryByRole("button", { name: /Nothing this month for all/ })).toBeNull();
+});
+it("asks Vicino about the month in the owner's words", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
+    String(path).endsWith("/plans") ? json(plans) : json(review),
+  );
+  const ask = vi.fn();
+  render(<MonthlyReview {...props()} month="2026-10" ask={ask} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ask Vicino about October" }));
+  expect(ask).toHaveBeenCalledWith(
+    expect.stringMatching(/^Can you help me understand October 2026\?/),
+  );
 });

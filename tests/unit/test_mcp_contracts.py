@@ -112,6 +112,25 @@ def test_review_projection_preserves_unknowns_and_omits_raw_details():
             "savings_used_incomplete": True,
             "future_summary_field": "excluded",
         },
+        "cash_flow": {
+            "income": None,
+            "outflows": {"fixed_cost": None, "spending": "12.00"},
+            "total_out": "12.00",
+            "net": None,
+            "savings_funded": None,
+            "net_without_savings_funded": None,
+            "built": None,
+            "incomplete": True,
+            "missing": [
+                {
+                    "category": "income",
+                    "id": SOURCE,
+                    "name": "Synthetic income",
+                    "future_missing_field": "excluded",
+                }
+            ],
+            "future_cash_flow_field": "excluded",
+        },
         "metrics": [
             {
                 "key": "actual:synthetic",
@@ -145,12 +164,17 @@ def test_review_projection_preserves_unknowns_and_omits_raw_details():
     assert review.summary.new_saving is None
     assert review.metrics[0].percentage is None
     assert review.metrics[0].components[0].amount is None
+    assert review.metrics[0].missing == []
+    assert review.cash_flow.net is None
+    assert review.cash_flow.outflows == {"fixed_cost": None, "spending": "12.00"}
+    assert review.cash_flow.missing[0].id == UUID(SOURCE)
     assert "excluded" not in review.model_dump_json()
     assert set(review.model_dump()) == {
         "month",
         "version_id",
         "categories",
         "summary",
+        "cash_flow",
         "metrics",
     }
     assert set(review.categories[0].items[0].model_dump()) == {

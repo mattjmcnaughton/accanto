@@ -436,8 +436,38 @@
 .ar .ar-close {
   margin-top: 0;
 }
+.ar .ar-flow {
+  display: grid;
+  gap: 12px;
+}
+.ar .ar-flow .h2 {
+  margin: 0;
+}
+.ar .ar-flow-figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ar .ar-flow-fig {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+}
+.ar .ar-flow-fig .fig {
+  font-size: 22px;
+}
+.ar .ar-gaps {
+  color: var(--warn);
+}
+.ar .ar-gaps .disclose {
+  color: inherit;
+  font-size: inherit;
+}
 
 @media (max-width: 760px) {
+  .ar .ar-flow-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .ar .ar-keys {
     display: none;
   }
