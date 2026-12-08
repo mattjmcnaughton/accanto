@@ -10,6 +10,7 @@ from pydantic.json_schema import SkipJsonSchema
 from accanto.domains.monthly import money
 from accanto.domains.projections import expected_return
 from accanto.dtos.monthly import LegacyOrigin, funding_goal
+from accanto.dtos.targets import TargetCheck
 
 Name = Annotated[str, Field(min_length=1, max_length=120)]
 
@@ -33,6 +34,8 @@ EXPECTATIONS = (
     "expected_return_percent",
     "expected_contribution",
     "expected_contribution_frequency",
+    "balance_target",
+    "balance_target_date",
 )
 
 
@@ -48,6 +51,31 @@ class Expectations(Input):
         default=None, description="Expected contribution in USD, per frequency."
     )
     expected_contribution_frequency: Frequency = "monthly"
+    balance_target: str | None = Field(
+        default=None,
+        description="Investments only: the market value to reach, in future USD, "
+        "by balance_target_date (TDD 29). Set both or neither. Distinct from "
+        "target, which counts contributions.",
+    )
+    balance_target_date: date | None = Field(
+        default=None, description="Investments only: the date for balance_target."
+    )
+
+    @field_validator("balance_target")
+    @classmethod
+    def valid_balance_target(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        result = money(value)
+        if result <= 0:
+            raise ValueError("Balance targets must be positive.")
+        return str(result)
+
+    @model_validator(mode="after")
+    def balance_target_with_date(self):
+        if (self.balance_target is None) != (self.balance_target_date is None):
+            raise ValueError("Set a balance target and its date together.")
+        return self
 
     @field_validator("expected_return_percent")
     @classmethod
@@ -116,7 +144,12 @@ class EditDestination(Traits):
 
     @model_validator(mode="after")
     def omitted_expectations(self):
-        self.unchanged = [f for f in EXPECTATIONS if f not in self.model_fields_set]
+        given = set(self.model_fields_set)
+        # A balance target and its date change together, so sending either
+        # writes both (sending only a null target clears the date too).
+        if given & {"balance_target", "balance_target_date"}:
+            given |= {"balance_target", "balance_target_date"}
+        self.unchanged = [f for f in EXPECTATIONS if f not in given]
         return self
 
 
@@ -139,6 +172,9 @@ class DestinationResult(BaseModel):
     expected_contribution_frequency: Frequency | None = None
     tax_treatment: TaxTreatment | None = None
     liquidity: Liquidity | None = None
+    balance_target: str | None = None
+    balance_target_date: date | None = None
+    target_check: TargetCheck | None = None
 
 
 class ContributionInput(Input):

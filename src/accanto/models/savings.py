@@ -38,6 +38,8 @@ goals = table(
     Column("role", String(20), nullable=False),
     Column("kind", String(20), nullable=False),
     Column("target", Numeric(14, 2)),
+    # The date to reach the Saving target by (TDD 29); needs a target.
+    Column("target_date", Date),
     Column("opening_amount", Numeric(14, 2), nullable=False),
     Column("revision", Integer, nullable=False, server_default="1"),
     Column("active", Boolean, nullable=False, server_default="true"),

@@ -348,3 +348,14 @@
     grid-template-columns: 1fr;
   }
 }
+.rec-target {
+  display: grid;
+  gap: 4px;
+}
+.rec-target-head {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

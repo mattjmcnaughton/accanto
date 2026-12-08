@@ -35,6 +35,9 @@ investments = table(
         nullable=False,
         server_default="monthly",
     ),
+    # Dated balance target (TDD 29): market value by a date, set together.
+    Column("balance_target", Numeric(14, 2)),
+    Column("balance_target_date", Date),
     # Classification only; nothing calculates with these yet.
     Column("tax_treatment", String(14), nullable=False, server_default="taxable"),
     Column("liquidity", String(8), nullable=False, server_default="liquid"),

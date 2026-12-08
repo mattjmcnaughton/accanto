@@ -15,9 +15,10 @@ import {
 } from "../../lib/destinations";
 import { fmtDate, formatMoney, plural } from "../../lib/format";
 import { savings } from "../../lib/savings";
-import { Dialog, Empty, Field, Head, Icon, Trend, useRecordView, ViewToggle } from "../../ui";
+import { Dialog, Empty, Field, Head, Icon, Trend, ViewToggle, useRecordView } from "../../ui";
 import { type ScreenProps, useLoad } from "../workspace/shared";
 import { InvestmentSummary } from "./InvestmentSummary";
+import { TargetCheckBlock } from "./TargetCheckBlock";
 import {
   type Column,
   ConfirmDialog,
@@ -49,6 +50,9 @@ type DestinationForm = {
   returnPercent: string;
   contribution: string;
   frequency: ContributionFrequency;
+  /** Investments only: a dated balance target, blank when not set. */
+  balanceTarget: string;
+  balanceTargetDate: string;
   /** Investments only: how the account is held. */
   taxTreatment: TaxTreatment;
   liquidity: Liquidity;
@@ -129,6 +133,10 @@ function problem(form: Form): string {
       return "Enter the expected return as a percent from −10 to 30 with up to two decimals.";
     if (d.contribution.trim() && !validMoney(d.contribution))
       return "Enter the expected contribution as USD with up to two decimals.";
+    if (d.balanceTarget.trim() && !validMoney(d.balanceTarget))
+      return "Enter the balance target as USD with up to two decimals.";
+    if (!d.balanceTarget.trim() !== !d.balanceTargetDate)
+      return "Enter a balance target and its date together.";
     return "";
   }
   if (!form.value.date) return "Enter a date.";
@@ -208,6 +216,8 @@ export function Destinations(p: ScreenProps & { kind?: DestinationKind }) {
             returnPercent: row.expected_return_percent ?? "",
             contribution: row.expected_contribution ?? "",
             frequency: row.expected_contribution_frequency ?? "monthly",
+            balanceTarget: row.balance_target ?? "",
+            balanceTargetDate: row.balance_target_date ?? "",
             taxTreatment: row.tax_treatment ?? "taxable",
             liquidity: row.liquidity ?? "liquid",
           }
@@ -220,6 +230,8 @@ export function Destinations(p: ScreenProps & { kind?: DestinationKind }) {
             returnPercent: "",
             contribution: "",
             frequency: "monthly",
+            balanceTarget: "",
+            balanceTargetDate: "",
             taxTreatment: "taxable",
             liquidity: "liquid",
           },
@@ -322,6 +334,8 @@ export function Destinations(p: ScreenProps & { kind?: DestinationKind }) {
               expected_return_percent: v.returnPercent.trim() || null,
               expected_contribution: v.contribution.trim() || null,
               expected_contribution_frequency: v.frequency,
+              balance_target: v.balanceTarget.trim() || null,
+              balance_target_date: v.balanceTargetDate || null,
               tax_treatment: v.taxTreatment,
               liquidity: v.liquidity,
             }
@@ -603,16 +617,17 @@ export function Destinations(p: ScreenProps & { kind?: DestinationKind }) {
                 <span className="muted">None yet. Use Edit to set an expected return.</span>
               )}
             </p>
-          ) : (
-            row.target && (
-              <Progress
-                done={row.contribution_progress}
-                target={row.target}
-                kind={COPY[kind].color}
-                text={null}
-              />
-            )
-          )}
+          ) : null}
+          {investment
+            ? row.target_check && <TargetCheckBlock check={row.target_check} />
+            : row.target && (
+                <Progress
+                  done={row.contribution_progress}
+                  target={row.target}
+                  kind={COPY[kind].color}
+                  text={null}
+                />
+              )}
         </TrackedCard>
       );
     });
@@ -1021,6 +1036,31 @@ function DestinationFields({
                 ))}
               </div>
             </div>
+          </div>
+        </fieldset>
+      )}
+      {kind === "investment" && (
+        <fieldset className="rec-assume">
+          <legend>Balance target</legend>
+          <p className="note">
+            Optional. What the investment should be worth by a date, in future dollars; checked with
+            the assumptions above.
+          </p>
+          <div className="two">
+            <MoneyField
+              label="Target value (USD)"
+              value={value.balanceTarget}
+              required={false}
+              onChange={(balanceTarget) => set({ balanceTarget })}
+            />
+            <Field label="Target date">
+              <input
+                type="date"
+                value={value.balanceTargetDate}
+                aria-invalid={!value.balanceTarget.trim() !== !value.balanceTargetDate}
+                onChange={(event) => set({ balanceTargetDate: event.target.value })}
+              />
+            </Field>
           </div>
         </fieldset>
       )}

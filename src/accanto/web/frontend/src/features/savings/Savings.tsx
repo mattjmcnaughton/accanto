@@ -10,9 +10,10 @@ import {
   Icon,
   Meter,
   Skeleton,
-  useRecordView,
   ViewToggle,
+  useRecordView,
 } from "../../ui";
+import { TargetCheckBlock } from "../destinations/TargetCheckBlock";
 import { type ScreenProps, useLoad } from "../workspace/shared";
 import { useGridKeys } from "../workspace/useGridKeys";
 import "./savings.css";
@@ -389,6 +390,7 @@ export function Savings(p: ScreenProps) {
       name: "",
       goalKind: "finite",
       target: "",
+      targetDate: "",
     };
     setPending(draft);
     p.dirty(true);
@@ -862,6 +864,7 @@ export function Savings(p: ScreenProps) {
           {formatMoney(goal.contribution_progress)} contributed since{" "}
           {fmtShort(account.opening_date)}.
         </span>
+        {goal.target_check && <TargetCheckBlock check={goal.target_check} />}
         <div className="actions">
           {account.active && !goal.completed && (
             <button
@@ -1570,6 +1573,14 @@ function KindAndTarget({
   );
 }
 
+function TargetDate({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label="Target date (optional)" hint="Shows the monthly amount that reaches the target">
+      <input type="date" value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  );
+}
+
 function GoalDetails({
   account,
   goal,
@@ -1593,6 +1604,7 @@ function GoalDetails({
         <Fact label="Account" value={account.name} />
         <Fact label="Type" value={goal.role === "unallocated" ? "Unallocated" : KIND[goal.kind]} />
         <Fact label="Target" value={goal.target ? formatMoney(goal.target) : "—"} />
+        {goal.target_date && <Fact label="Target date" value={fmtDate(goal.target_date)} />}
         <Fact label="Opening" value={formatMoney(goal.opening_amount)} />
         <Fact label="Remaining saved" value={formatMoney(goal.remaining_saved)} />
         <Fact label="Contributions" value={formatMoney(goal.contribution_progress)} />
@@ -1616,6 +1628,7 @@ function GoalDetails({
             onKind={(goalKind) => set({ goalKind })}
             onTarget={(target) => set({ target })}
           />
+          <TargetDate value={d.targetDate} onChange={(targetDate) => set({ targetDate })} />
           <label className="sv-check">
             <input
               type="checkbox"
@@ -1650,6 +1663,7 @@ function NewGoal({ draft, onChange }: { draft: NewGoalEdit; onChange: (draft: Dr
         onKind={(goalKind) => set({ goalKind })}
         onTarget={(target) => set({ target })}
       />
+      <TargetDate value={draft.targetDate} onChange={(targetDate) => set({ targetDate })} />
       <p className="note">Starts at $0.00. Fund it from Unallocated.</p>
     </>
   );

@@ -55,6 +55,7 @@ from accanto.dtos.savings import (
 )
 from accanto.dtos.schedules import ScheduleInput, SkipInput
 from accanto.dtos.spending_alerts import SpendingAlertEdit, SpendingAlertInput
+from accanto.dtos.targets import TargetCheck
 
 # Preserve decimal strings and unknown amounts; never coerce money to floats.
 Amount = Annotated[str, Field(pattern=r"^-?\d+(?:\.\d+)?$")]
@@ -451,6 +452,14 @@ class Goal(Output):
     remaining_saved: Money
     remaining_to_target: Money | None
     percent_of_target: Amount | None
+    target_date: date | None = Field(
+        default=None, description="The date to reach the target by (TDD 29)."
+    )
+    target_check: TargetCheck | None = Field(
+        default=None,
+        description="With a target date: the gap and the monthly amount needed "
+        "to reach the target by then. Cash does not grow.",
+    )
     active: bool
     completed: bool
     revision: int
@@ -498,6 +507,18 @@ class Destination(Output):
     liquidity: Literal["liquid", "illiquid"] | None = Field(
         default=None,
         description="Investments only: liquid (stock) or illiquid (house).",
+    )
+    balance_target: Money | None = Field(
+        default=None,
+        description="Investments only: market value to reach by "
+        "balance_target_date, in future USD (TDD 29). Not the contribution target.",
+    )
+    balance_target_date: date | None = None
+    target_check: TargetCheck | None = Field(
+        default=None,
+        description="Investments only, with a balance target: whether it is on "
+        "track, computed by the server from the latest value, expected return and "
+        "expected contribution.",
     )
 
 
@@ -805,6 +826,8 @@ def project_savings(accounts) -> SavingsList:
                         target=g["target"],
                         remaining_saved=g["remaining_saved"],
                         **_gap(g["target"], g["remaining_saved"]),
+                        target_date=g.get("target_date"),
+                        target_check=g.get("target_check"),
                         active=g["active"],
                         completed=g["completed"],
                         revision=g["revision"],
@@ -837,6 +860,9 @@ def project_destinations(kind, rows) -> DestinationList:
                 ),
                 tax_treatment=r.get("tax_treatment"),
                 liquidity=r.get("liquidity"),
+                balance_target=r.get("balance_target"),
+                balance_target_date=r.get("balance_target_date"),
+                target_check=r.get("target_check"),
             )
             for r in rows
         ],

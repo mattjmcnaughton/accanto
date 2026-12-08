@@ -15,7 +15,10 @@ from accanto.domains.destinations import (
     opening_move_allowed,
     require_new_destination,
 )
+from accanto.domains.entity import entity_today
+from accanto.domains.targets import dated_target_check, target_date_allowed
 from accanto.dtos.destinations import EXPECTATIONS, TRAITS
+from accanto.dtos.targets import check_view
 from accanto.models import destinations as d
 from accanto.models import monthly as m
 from accanto.services.access import RejectionError
@@ -35,7 +38,9 @@ def resources(kind):
     raise ValueError("Unsupported destination type")
 
 
-async def snapshots(session, kind, rows):
+async def snapshots(session, kind, rows, entity=None):
+    """Destinations as the API reports them. With the Entity, each investment
+    with a balance target carries its on-track check (TDD 29)."""
     if not rows:
         return []
     _, assignments, foreign_key, category = resources(kind)
@@ -58,6 +63,9 @@ async def snapshots(session, kind, rows):
                 .group_by(destination)
             )
         ).all()
+    )
+    today = (
+        None if entity is None else entity_today(datetime.now(UTC), entity["time_zone"])
     )
     openings = {}
     latest = {}
@@ -90,9 +98,47 @@ async def snapshots(session, kind, rows):
             "opening": openings.get(row["id"]),
             "latest": latest.get(row["id"]),
             **(expectations(row) if kind == "investment" else {}),
+            **(
+                balance_target(row, latest.get(row["id"]), entity, today)
+                if kind == "investment"
+                else {}
+            ),
         }
         for row in rows
     ]
+
+
+def balance_target(row, latest, entity, today) -> dict:
+    """An investment's balance target and, with the Entity, its on-track check.
+
+    It grows from the latest observation at the investment's expected return
+    (else the Entity default) with its expected contribution, as Projections do;
+    an inactive investment takes no new contributions.
+    """
+    target, target_date = row["balance_target"], row["balance_target_date"]
+    result = {
+        "balance_target": None if target is None else str(target),
+        "balance_target_date": None if target_date is None else target_date.isoformat(),
+        "target_check": None,
+    }
+    if target is None or entity is None:
+        return result
+    own = row["expected_return_percent"]
+    contribution = row["expected_contribution"] if row["active"] else None
+    monthly = Decimal(contribution or 0)
+    if contribution is not None and row["expected_contribution_frequency"] == "annual":
+        monthly = monthly / 12
+    check = dated_target_check(
+        target,
+        target_date,
+        today,
+        start=None if latest is None else Decimal(latest["amount"]),
+        monthly=monthly,
+        annual_percent=entity["default_return_percent"] if own is None else own,
+        inflation_percent=entity["inflation_percent"],
+    )
+    check["return_source"] = "default" if own is None else "investment"
+    return result | {"target_check": check_view(check)}
 
 
 def expectations(row) -> dict:
@@ -110,7 +156,7 @@ def expectations(row) -> dict:
     }
 
 
-def expectation_values(kind, payload, unchanged=()) -> dict:
+def expectation_values(kind, payload, today, unchanged=()) -> dict:
     """Column values for the assumptions and traits a write sets; giving has none.
 
     A trait left null keeps its current value, or the column default on create.
@@ -124,9 +170,13 @@ def expectation_values(kind, payload, unchanged=()) -> dict:
                 "Giving recipients do not have a tax treatment or liquidity.",
                 422,
             )
-        if (
-            given.get("expected_return_percent") is not None
-            or given.get("expected_contribution") is not None
+        if any(
+            given.get(field) is not None
+            for field in (
+                "expected_return_percent",
+                "expected_contribution",
+                "balance_target",
+            )
         ):
             raise RejectionError(
                 "invalid_expectations",
@@ -138,6 +188,12 @@ def expectation_values(kind, payload, unchanged=()) -> dict:
         given["expected_contribution_frequency"] = (
             given["expected_contribution_frequency"] or "monthly"
         )
+    if given.get("balance_target_date"):
+        given["balance_target_date"] = date.fromisoformat(given["balance_target_date"])
+        try:
+            target_date_allowed(given["balance_target_date"], today)
+        except ValueError as error:
+            raise RejectionError("invalid_target_date", str(error), 422) from None
     return given | traits
 
 
@@ -156,12 +212,13 @@ async def read_destinations(session, token, entity_uuid, kind):
             .mappings()
             .all()
         )
-        return await snapshots(session, kind, rows)
+        return await snapshots(session, kind, rows, entity)
 
 
 async def write_destination(session, entity, operation, payload, target, audit):
     action, kind = operation.split("_", 1)
     table, _, _, _ = resources(kind)
+    today = entity_today(datetime.now(UTC), entity["time_zone"])
     if action == "create":
         if kind == "giving" and payload.get("opening"):
             raise RejectionError(
@@ -177,7 +234,7 @@ async def write_destination(session, entity, operation, payload, target, audit):
                         entity_id=entity["id"],
                         name=payload["name"],
                         target=contribution_target(payload["target"]),
-                        **expectation_values(kind, payload),
+                        **expectation_values(kind, payload, today),
                     )
                     .returning(table)
                 )
@@ -207,7 +264,7 @@ async def write_destination(session, entity, operation, payload, target, audit):
                 .one()
             )
             await audit(d.observations, observation["uuid"], None, dict(observation))
-        return (await snapshots(session, kind, [row]))[0]
+        return (await snapshots(session, kind, [row], entity))[0]
     row = await scoped(session, table, entity["id"], target)
     check_revision(row, payload["expected_revision"])
     if payload.get("opening_date"):
@@ -223,7 +280,7 @@ async def write_destination(session, entity, operation, payload, target, audit):
                     active=payload["active"],
                     revision=row["revision"] + 1,
                     **expectation_values(
-                        kind, payload, payload.get("unchanged", EXPECTATIONS)
+                        kind, payload, today, payload.get("unchanged", EXPECTATIONS)
                     ),
                 )
                 .returning(table)
@@ -233,7 +290,7 @@ async def write_destination(session, entity, operation, payload, target, audit):
         .one()
     )
     await audit(table, row["uuid"], dict(row), dict(updated))
-    return (await snapshots(session, kind, [updated]))[0]
+    return (await snapshots(session, kind, [updated], entity))[0]
 
 
 async def move_opening(session, kind, investment, value, audit):

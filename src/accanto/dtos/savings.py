@@ -5,8 +5,10 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from accanto.domains.monthly import money
+from accanto.dtos.targets import TargetCheck
 
 Name = Annotated[str, Field(min_length=1, max_length=120)]
 
@@ -62,10 +64,17 @@ class EditAccount(Input):
         return str(money(value))
 
 
+TARGET_DATE = Field(
+    default=None,
+    description="The date to reach the Saving target by (TDD 29); needs a target.",
+)
+
+
 class CreateGoal(Input):
     name: Name
     kind: Literal["finite", "ongoing"]
     target: str | None = None
+    target_date: date | None = TARGET_DATE
     expected_account_revision: int = Field(ge=1)
 
 
@@ -73,8 +82,20 @@ class EditGoal(Input):
     name: Name
     kind: Literal["finite", "ongoing"]
     target: str | None = None
+    target_date: date | None = Field(
+        default=None,
+        description="The date to reach the Saving target by (TDD 29). Omit to "
+        "keep it; null clears it. Clearing the target clears it too.",
+    )
     active: bool
     expected_revision: int = Field(ge=1)
+    # Set from the request: an omitted target date stays as it is.
+    keep_target_date: SkipJsonSchema[bool] = False
+
+    @model_validator(mode="after")
+    def omitted_target_date(self):
+        self.keep_target_date = "target_date" not in self.model_fields_set
+        return self
 
 
 class GoalResult(BaseModel):
@@ -83,6 +104,8 @@ class GoalResult(BaseModel):
     role: str
     kind: str
     target: str | None
+    target_date: date | None = None
+    target_check: TargetCheck | None = None
     opening_amount: str
     remaining_saved: str
     contribution_progress: str
