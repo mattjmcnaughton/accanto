@@ -906,7 +906,7 @@ it("lists History in a sidebar when the panel is wide, but not on a phone", asyn
   expect(screen.queryByRole("navigation", { name: "Conversations" })).toBeNull();
 });
 
-it("sends on Enter and Shift+Enter, starts a new line at the caret on Alt or Ctrl+Enter, and waits out an input method", async () => {
+it("sends on Enter, leaves Shift+Enter and phone return to the box, waits out an input method, and keeps line breaks", async () => {
   const sent: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     if (String(path).endsWith("/settings"))
@@ -921,6 +921,28 @@ it("sends on Enter and Shift+Enter, starts a new line at the caret on Alt or Ctr
         { status: 200 },
       );
     }
+    // The conversation as stored, read back after the reply.
+    if (sent.length && String(path).endsWith("/conversations"))
+      return json([
+        {
+          id: "c1",
+          title: sent[0],
+          message_count: sent.length,
+          created_at: "2026-11-20T09:00:00Z",
+          updated_at: "2026-11-20T09:00:00Z",
+        },
+      ]);
+    if (String(path).endsWith("/conversations/c1"))
+      return json(
+        sent.map((content, n) => ({
+          id: `m${n}`,
+          role: "owner",
+          content,
+          image_count: 0,
+          pending_change_ids: [],
+          created_at: "2026-11-20T09:00:00Z",
+        })),
+      );
     return json([]);
   });
   render(
@@ -940,27 +962,30 @@ it("sends on Enter and Shift+Enter, starts a new line at the caret on Alt or Ctr
   const box = (await screen.findByRole("textbox", {
     name: "Message Vicino",
   })) as HTMLTextAreaElement;
-  fireEvent.change(box, { target: { value: "Groceries rent" } });
-  // The new line goes where the caret is, replacing a selection, not at the end.
-  box.setSelectionRange(9, 10);
-  fireEvent.keyDown(box, { key: "Enter", altKey: true });
-  expect(box).toHaveValue("Groceries\nrent");
-  expect(box.selectionStart).toBe(10);
-  box.setSelectionRange(9, 9);
-  fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
-  expect(box).toHaveValue("Groceries\n\nrent");
+  fireEvent.change(box, { target: { value: "Groceries\nrent" } });
+  // Shift+Enter is left to the textarea, which starts the new line itself.
+  expect(fireEvent.keyDown(box, { key: "Enter", shiftKey: true })).toBe(true);
   // Enter that confirms an input-method candidate sends nothing.
-  fireEvent.keyDown(box, { key: "Enter", isComposing: true });
-  fireEvent.keyDown(box, { key: "Enter", shiftKey: true, keyCode: 229 });
-  expect(box).toHaveValue("Groceries\n\nrent");
+  expect(fireEvent.keyDown(box, { key: "Enter", isComposing: true })).toBe(true);
+  expect(fireEvent.keyDown(box, { key: "Enter", keyCode: 229 })).toBe(true);
+  // On a touch screen return starts a new line; the Send button sends.
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)" }));
+  expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
+  vi.unstubAllGlobals();
   expect(sent).toEqual([]);
 
-  fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
-  await waitFor(() => expect(sent).toEqual(["Groceries\n\nrent"]));
+  expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(false);
+  await waitFor(() => expect(sent).toEqual(["Groceries\nrent"]));
   await waitFor(() => expect(box).toHaveValue(""));
+  // The history shows the question with its line break.
+  const asked = await screen.findByText(
+    (_, el) => el?.tagName === "P" && el.textContent === "Groceries\nrent",
+  );
+  expect(asked.closest(".agent-msg")).toHaveClass("owner");
+  // Cmd or Ctrl+Enter sends too.
   fireEvent.change(box, { target: { value: "And utilities?" } });
-  fireEvent.keyDown(box, { key: "Enter" });
-  await waitFor(() => expect(sent).toEqual(["Groceries\n\nrent", "And utilities?"]));
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+  await waitFor(() => expect(sent).toEqual(["Groceries\nrent", "And utilities?"]));
 });
 
 it("writes speech into the box as it is heard, sends nothing on its own, and hides the mic where the browser cannot listen", async () => {
