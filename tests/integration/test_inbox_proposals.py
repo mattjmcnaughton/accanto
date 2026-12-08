@@ -643,3 +643,148 @@ async def lookup_scenario(lookup):
     for ref in ("offline", "person", "payer"):
         assert items[ref]["proposal"]["category"] is None
     assert items["known"]["proposal"]["category"] == "spending"
+
+
+def test_a_note_answers_needs_you_and_reaches_the_next_run():
+    asyncio.run(note_scenario())
+
+
+async def note_scenario():
+    """The owner's note reaches the proposer. A new note on a Needs you item
+    clears that unsure proposal so the next run proposes again with it; a note
+    on a confident proposal keeps it."""
+    from pydantic_ai.models.function import FunctionModel
+
+    assert URL and URL.rsplit("/", 1)[-1].endswith("_test")
+    engine = create_async_engine(URL, hide_parameters=True)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db, db.begin():
+        user = await db.scalar(
+            insert(m.users)
+            .values(issuer="proposal-note-test", subject=str(uuid4()))
+            .returning(m.users.c.id)
+        )
+        entity, entity_id = (
+            await db.execute(
+                insert(m.entities)
+                .values(owner_id=user, name="Synthetic note Entity", time_zone="UTC")
+                .returning(m.entities.c.uuid, m.entities.c.id)
+            )
+        ).one()
+        key = await issue_key(db, user, "Synthetic note test")
+        await db.execute(
+            insert(a.settings).values(
+                entity_id=entity_id, enabled=True, mode="ask_first"
+            )
+        )
+        source = await db.scalar(
+            insert(st.sources)
+            .values(
+                entity_id=entity_id,
+                kind="ynab",
+                external_ref=f"synthetic-{uuid4()}",
+                name="Synthetic source",
+                start_date=date(2026, 10, 1),
+            )
+            .returning(st.sources.c.id)
+        )
+        for ref, amount, payee in [
+            # The stub leaves payees with "Unknown" unsure.
+            ("mixed", "-83.40", "Unknown Marketplace"),
+            ("grocer", "-21.00", "Sample Grocer"),
+        ]:
+            day = date(2026, 10, 9)
+            await db.execute(
+                insert(st.staged).values(
+                    entity_id=entity_id,
+                    source_id=source,
+                    source_ref=ref,
+                    financial_date=day,
+                    latest=latest(ref, day, amount, payee),
+                )
+            )
+
+    config = settings.model_copy(
+        update={"agent_model": "stub", "browser_origin": "http://test"}
+    )
+    app = create_app()
+    app.state.auth_settings = config
+
+    async def dependency():
+        async with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_session] = dependency
+    prompts = []
+
+    def capture(messages, info):
+        prompts.append(
+            "".join(
+                str(part.content)
+                for message in messages
+                for part in message.parts
+                if getattr(part, "part_kind", "") == "user-prompt"
+            )
+        )
+        return inbox_proposals._stub(messages, info)
+
+    runner = JobRunner(
+        config,
+        sessions,
+        {
+            inbox_proposals.KIND: inbox_proposals.proposal_step(
+                config, sessions, lambda config, key: FunctionModel(capture)
+            )
+        },
+    )
+    prefix = f"/api/entities/{entity}/inbox"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {key['key']}"},
+    ) as client:
+
+        async def waiting():
+            response = await client.get(prefix, params={"status": "waiting"})
+            return {i["source_ref"]: i for i in response.json()}
+
+        async def run():
+            await client.post(f"{prefix}/proposal-run")
+            for _ in range(5):
+                await runner.tick()
+                await runner.registry.join()
+
+        async def note(item, text):
+            response = await client.put(
+                f"{prefix}/{item['id']}/note",
+                json={"expected_revision": item["revision"], "note": text},
+                headers={"Idempotency-Key": str(uuid4())},
+            )
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        await run()
+        items = await waiting()
+        assert items["mixed"]["proposal"]["category"] is None
+        assert items["grocer"]["proposal"]["category"] == "spending"
+        first = json.loads(prompts[0].split("ITEMS:\n", 1)[1].split("\n\n", 1)[0])
+        assert all(i["note"] is None for i in first)
+
+        mixed = await note(items["mixed"], "Diapers and paper towels")
+        grocer = await note(items["grocer"], "Weekly shop")
+        assert mixed["proposal"] is None and mixed["note"] == "Diapers and paper towels"
+        assert grocer["proposal"]["category"] == "spending"
+        view = (await client.get(f"{prefix}/proposal-run")).json()
+        assert (view["waiting"], view["proposed"], view["needs_you"]) == (2, 1, 0)
+
+        await run()
+        items = await waiting()
+    await engine.dispose()
+
+    # Only the noted item is proposed again, and its note reaches the model.
+    assert len(prompts) == 2
+    again = json.loads(prompts[1].split("ITEMS:\n", 1)[1].split("\n\n", 1)[0])
+    assert [(i["item_id"], i["note"]) for i in again] == [
+        (items["mixed"]["id"], {"untrusted": "Diapers and paper towels"})
+    ]
+    assert items["mixed"]["proposal"] is not None

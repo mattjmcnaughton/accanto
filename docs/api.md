@@ -1361,7 +1361,7 @@ point it at the fake server in `tests/fakes/ynab_server.py`.
 | POST | `/inbox/{item_id}/undo` | `{expected_revision}`; soft-deletes the recorded entry through its normal delete command; the item waits again |
 | POST | `/inbox/skip`, `/inbox/unskip`, `/inbox/undo` | `{items: [{item_id, expected_revision}]}` (up to 200); the batch form of the commands above. Each item is its own write under the request's `Idempotency-Key`, so one rejection keeps the rest; per-item outcomes `{item_id, ok, item?, entry?, error?}` |
 | POST | `/inbox/{item_id}/resolve` | `{expected_revision, resolution: "keep" \| "delete"}` for a conflict |
-| PUT | `/inbox/{item_id}/note` | `{expected_revision, note}` (up to 1000 characters; `""` clears it); the owner's note on a waiting or ignored item. Returns the item with `note` and `noted_at`. A recorded item's note is on its actual entry (`inbox_status` here). Agents (the built-in agent and MCP) cannot write it: `owner_note`, 403 |
+| PUT | `/inbox/{item_id}/note` | `{expected_revision, note}` (up to 1000 characters; `""` clears it); the owner's note on a waiting or ignored item. Returns the item with `note` and `noted_at`. A new non-empty note on a waiting item whose proposal is unsure (no category, skip or refund) clears that proposal, so the next proposal run proposes again with the note. A recorded item's note is on its actual entry (`inbox_status` here). Agents (the built-in agent and MCP) cannot write it: `owner_note`, 403 |
 | PUT | `/inbox/note` | `{note, items: [{item_id, expected_revision}]}` (up to 200); the same note on each item, each its own write; per-item outcomes `{item_id, ok, item?, error?}` |
 
 An expired running lease appears as `state: "failed"`, `error_code: "interrupted"`

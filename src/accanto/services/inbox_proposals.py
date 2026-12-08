@@ -362,6 +362,7 @@ def _prompt(items, options, agent_md, history=(), evidence=None):
             "account": {"untrusted": it.account_name},
             "source_category": it.source_category and {"untrusted": it.source_category},
             "kind": it.kind,
+            "note": it.note and {"untrusted": it.note},
         }
         for it in items
     ]

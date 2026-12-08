@@ -41,6 +41,15 @@ skip, and put your question in the rationale, such as "Not sure: a pay-app \
 inflow with no memo. Income or a refund?". An inflow to anything but income is \
 a refund the owner links to its purchase: leave it unsure with that rationale.
 
+An item's note is the owner's own words about it, such as what was bought or \
+why an earlier proposal was wrong: follow it over HISTORY and the payee's \
+habits. A mixed vendor sells many kinds of things, so its payee alone does not \
+say what a purchase was: general and online retailers, warehouse clubs and \
+superstores (such as Amazon, Target, Walmart or Costco), and any payee AGENT.md \
+lists as mixed. For a mixed-vendor outflow with no note, stay unsure with the \
+rationale "Needs you: what was this?" unless AGENT.md gives a rule that settles \
+it, such as an amount band; web_evidence never settles it.
+
 HISTORY, when present, shows how the owner finished earlier items with the same \
 payees, newest first: owner_chose is what they recorded or skipped. Follow \
 their habit for a payee unless the amount or memo suggests a different purpose. \

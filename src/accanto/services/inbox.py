@@ -677,6 +677,15 @@ async def waiting_count(session, entity_id, month: date) -> int:
 # Inbox-native commands, dispatched by monthly.write() -------------------------
 
 
+NO_PROPOSAL = {
+    "proposal": None,
+    "proposal_rejection": None,
+    "proposed_by_user_id": None,
+    "proposed_interface": None,
+    "proposed_at": None,
+}
+
+
 async def write_inbox(session, entity, actor, operation, payload, target, audit):
     if operation == "inbox_detach":
         return None
@@ -709,13 +718,7 @@ async def write_inbox(session, entity, actor, operation, payload, target, audit)
             rejection=None,
         )
     elif action == "clear_proposal":
-        values.update(
-            proposal=None,
-            proposal_rejection=None,
-            proposed_by_user_id=None,
-            proposed_interface=None,
-            proposed_at=None,
-        )
+        values.update(NO_PROPOSAL)
     elif action == "note":
         # The owner's own words: agents read notes but never write them.
         if actor.interface in {"agent", "mcp"}:
@@ -724,6 +727,16 @@ async def write_inbox(session, entity, actor, operation, payload, target, audit)
             )
         note = payload["note"]
         values.update(note=note, noted_at=datetime.now(UTC) if note else None)
+        proposal = row["proposal"] or {}
+        unsure = row["proposal"] is not None and not (
+            proposal.get("category")
+            or proposal.get("skip")
+            or proposal.get("refund_of")
+        )
+        if note and note != row["note"] and unsure and status == "waiting":
+            # The note answers the agent's question: clear it so the next
+            # proposal run proposes again with the note (TDD 12).
+            values.update(NO_PROPOSAL)
     elif action == "skip":
         values["rejection"] = None
     record = (
