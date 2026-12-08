@@ -15,6 +15,7 @@ import {
   streamReply,
 } from "../../lib/agentStream";
 import { ApiError, type BrowserSession, type UUID } from "../../lib/api";
+import { sendOnEnter } from "../../lib/composerKeys";
 import { formatMoney } from "../../lib/format";
 import type { WriteSpec } from "../../lib/monthly";
 import { growthChart } from "../../lib/projections";
@@ -23,7 +24,7 @@ import { type Tag, tags as tagApi } from "../../lib/tags";
 import { Combobox, Icon } from "../../ui";
 import { type CreateRequest, createSpec, createdId } from "../create/create";
 import { TagPicker } from "../tags/Tags";
-import { type Entity, composing, useLoad } from "../workspace/shared";
+import { type Entity, useLoad } from "../workspace/shared";
 import { Disclosure } from "./AgentSettings";
 import { Markdown } from "./Markdown";
 import { type Rebuild, ReplyChart } from "./ReplyChart";
@@ -1169,17 +1170,8 @@ export function AgentPanel(p: AgentPanelProps) {
                 setText(event.target.value);
               }}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !composing(event)) {
-                  event.preventDefault();
-                  // Enter and Shift+Enter send; Alt or Ctrl+Enter starts a new line, which
-                  // textareas do not do for those keys themselves.
-                  if (!event.altKey && !event.ctrlKey) return void send();
-                  const box = event.currentTarget;
-                  if (box.value.length - (box.selectionEnd - box.selectionStart) >= box.maxLength)
-                    return;
-                  box.setRangeText("\n", box.selectionStart, box.selectionEnd, "end");
-                  setText(box.value);
-                } else if (event.key === "ArrowUp" && !text && !live) {
+                sendOnEnter(event, () => void send());
+                if (event.key === "ArrowUp" && !text && !live) {
                   // Up in an empty box brings back the last question to edit and send again.
                   const last = [...messages].reverse().find((m) => m.role === "owner");
                   if (last) {
@@ -1232,7 +1224,7 @@ export function AgentPanel(p: AgentPanelProps) {
                   ? "Listening… pause or press the mic to stop"
                   : text.length > 3600
                     ? `${4000 - text.length} characters left`
-                    : "Enter or Shift+Enter to send · Alt+Enter for a new line"}
+                    : "Enter to send · Shift+Enter for a new line"}
               </small>
               {speech && (
                 <button

@@ -533,15 +533,15 @@ def test_agent_journey(tmp_path):
         assert "categorize your recurring payees" in last_reply()
         ask("Example Grocer is groceries; skip transfers between my accounts.")
         assert "name saving goals" in last_reply()
-        # From the keyboard: Alt+Enter starts a new line and Shift+Enter sends.
+        # From the keyboard: Shift+Enter starts a new line and Enter sends.
         compose = ".agent textarea"
         browser("focus", compose)
         browser("keyboard", "type", "Goals are named after the purchase,")
-        browser("press", "Alt+Enter")
+        browser("press", "Shift+Enter")
         browser("keyboard", "type", "like Laptop.")
         typed = "Goals are named after the purchase,\nlike Laptop."
         until(f"document.querySelector({compose!r}).value === {typed!r}")
-        browser("press", "Shift+Enter")
+        browser("press", "Enter")
         until(f"document.querySelector({compose!r}).value === ''")
         until("!document.querySelector('.agent-log[aria-busy=true]')")
         idle()
@@ -561,7 +561,7 @@ def test_agent_journey(tmp_path):
         until("/Laptop/.test(document.querySelector('#agent-md')?.value ?? '')")
         agent_md = browser("eval", "document.querySelector('#agent-md').value")
         assert "## Approvals" in agent_md
-        # The answer sent with Shift+Enter kept its line break (JSON-escaped here).
+        # The answer typed with Shift+Enter kept its line break (JSON-escaped here).
         assert "purchase,\\nlike Laptop." in agent_md
 
         # FIRE number interview from Projections: the agent starts from the

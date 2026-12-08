@@ -149,6 +149,10 @@
   padding: 8px 10px;
   max-width: 88%;
 }
+/* The owner's line breaks are part of what they asked. */
+.agent-msg.owner > p {
+  white-space: pre-wrap;
+}
 .agent-msg > p,
 .md {
   max-width: 72ch;
@@ -527,7 +531,7 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  /* Phone keyboards have no Alt+Enter to explain: their return key sends. */
+  /* Phone keyboards have no Shift+Enter to explain: return starts a new line and Send sends. */
   .agent-hint {
     display: none;
   }
