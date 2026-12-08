@@ -334,7 +334,7 @@ def request_gone():
 
 
 def _admitted(email, config) -> bool:
-    return email is not None and email in config.oidc_allowed_emails
+    return config.email_allowed(email)
 
 
 async def consent_details(session, actor, binding):
