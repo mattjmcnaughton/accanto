@@ -181,6 +181,25 @@ async def scenario():
         assert partial["comparison"]["income"]["incomplete"]
         assert partial["income_difference"] is None
         assert partial["comparison"]["income"]["items"][1]["recorded"] is None
+        # Unavailable ratios and the cash flow name the line with no entry.
+        second_source = {
+            "category": "income",
+            "id": version["incomes"][1]["source_id"],
+            "name": "Same label",
+        }
+        fixed_ratio = next(
+            r
+            for r in partial["metrics"]
+            if r["key"] == "actual:All fixed costs:net income"
+        )
+        assert second_source in fixed_ratio["missing"]
+        assert {"category": "fixed_cost", "id": None, "name": None} not in (
+            fixed_ratio["missing"]
+        )
+        assert partial["cash_flow"]["income"] == "4050.00"
+        assert partial["cash_flow"]["total_out"] is None
+        assert partial["cash_flow"]["incomplete"]
+        assert second_source in partial["cash_flow"]["missing"]
         assert [e["uuid"] for e in partial["comparison"]["income"]["unplanned"]] == [
             unplanned["uuid"]
         ]
@@ -293,6 +312,24 @@ async def scenario():
         assert complete["summary"]["savings_used"] == "3000.00"
         assert complete["summary"]["net_saving"] == "-2500.00"
         assert complete["income_difference"] == "50.00"
+        # 4050 in; out 2500 + 1000 + 500 + 2000 + 100; 3000 of it from savings.
+        assert complete["cash_flow"] == {
+            "income": "4050.00",
+            "outflows": {
+                "fixed_cost": "2500.00",
+                "spending": "1000.00",
+                "saving": "500.00",
+                "investing": "2000.00",
+                "giving": "100.00",
+            },
+            "total_out": "6100.00",
+            "net": "-2050.00",
+            "savings_funded": "3000.00",
+            "net_without_savings_funded": "950.00",
+            "built": "-500.00",
+            "incomplete": False,
+            "missing": [],
+        }
         assert (
             complete["comparison"]["fixed_cost"]["items"][0]["entries"][0]["uuid"]
             == fixed["uuid"]

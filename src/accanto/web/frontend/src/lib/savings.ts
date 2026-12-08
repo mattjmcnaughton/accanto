@@ -1,5 +1,6 @@
 import { type LoadState, loadResource } from "./api";
 import type { WriteSpec } from "./monthly";
+import type { TargetCheck } from "./targets";
 
 export interface Goal {
   uuid: string;
@@ -7,6 +8,9 @@ export interface Goal {
   role: "ordinary" | "unallocated";
   kind: "finite" | "ongoing";
   target: string | null;
+  /** The date to reach the target by, and what it takes (TDD 29). */
+  target_date?: string | null;
+  target_check?: TargetCheck | null;
   opening_amount: string;
   remaining_saved: string;
   contribution_progress: string;
@@ -136,6 +140,7 @@ export const savings = {
       name: string;
       kind: "finite" | "ongoing";
       target: string | null;
+      target_date?: string | null;
       expected_account_revision: number;
     },
   ): WriteSpec<SavingsAccount> => ({
@@ -151,6 +156,7 @@ export const savings = {
       name: string;
       kind: "finite" | "ongoing";
       target: string | null;
+      target_date?: string | null;
       active: boolean;
       expected_revision: number;
     },

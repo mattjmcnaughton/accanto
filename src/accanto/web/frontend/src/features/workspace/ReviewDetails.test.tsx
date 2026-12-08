@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Activity, ComparisonGroup, Metric, PlanRevision } from "../../lib/monthly";
-import { Metrics, ReviewDetails, type ReviewView } from "./ReviewDetails";
+import { CashFlowCard, Metrics, ReviewDetails, type ReviewView } from "./ReviewDetails";
 
 afterEach(cleanup);
 const metric: Metric = {
@@ -365,4 +365,67 @@ it("shows each subcategory's optional estimate beside what was recorded, and the
   expect(row("^Books").textContent).toBe("Books—$100.00");
   expect(row("^Unestimated").textContent).toBe("Unestimated—$550.00");
   expect(spending.queryByText(/Eating out: \$62\.10 of/)).toBeNull();
+});
+
+it("shows the cash flow recorded so far, Unknown for an unknown outflow, and links its missing lines", () => {
+  const flow = {
+    income: "4000.00",
+    outflows: {
+      fixed_cost: "1500.00",
+      spending: "600.00",
+      saving: "700.00",
+      investing: null,
+      giving: "50.00",
+    },
+    total_out: "2850.00",
+    net: "1150.00",
+    savings_funded: "200.00",
+    net_without_savings_funded: "1350.00",
+    built: "500.00",
+    incomplete: true,
+    missing: [{ category: "investing" as const, id: "brk", name: "Brokerage" }],
+  };
+  const show = vi.fn();
+  render(<CashFlowCard flow={flow} show={show} />);
+  const card = within(screen.getByRole("region", { name: "Cash flow" }));
+  expect(card.getByText("Recorded so far, incomplete")).toBeDefined();
+  expect(card.getByText("$1,150.00")).toBeDefined();
+  expect(card.getByText("$500.00")).toBeDefined();
+  expect(card.getByText("Investing").nextElementSibling?.textContent).toBe("Unknown");
+  expect(
+    card.getByText("Net without savings-funded outflows").nextElementSibling?.textContent,
+  ).toBe("$1,350.00");
+  fireEvent.click(card.getByRole("button", { name: "Brokerage" }));
+  expect(show).toHaveBeenCalledWith("investing");
+});
+it("names the missing lines under an unavailable ratio", () => {
+  const show = vi.fn();
+  render(
+    <Metrics
+      title="Ratios"
+      show={show}
+      metrics={[
+        {
+          key: "actual:All fixed costs:net income",
+          basis: "actual",
+          label: "All fixed costs ÷ actual net income",
+          numerator_label: "All fixed costs",
+          denominator_label: "net income",
+          numerator: null,
+          denominator: null,
+          percentage: null,
+          unavailable_reason: "Required amount is unknown or incomplete.",
+          components: [],
+          missing: [
+            { category: "income", id: "bonus", name: "Bonus" },
+            { category: "fixed_cost", id: null, name: null },
+          ],
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByText(/No entry for/)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Bonus" }));
+  expect(show).toHaveBeenCalledWith("income");
+  expect(screen.getByRole("button", { name: "Fixed costs (nothing recorded)" })).toBeDefined();
 });

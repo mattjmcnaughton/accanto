@@ -18,6 +18,7 @@ export type Draft =
       name: string;
       goalKind: Goal["kind"];
       target: string;
+      targetDate: string;
       active: boolean;
     }
   | {
@@ -26,6 +27,7 @@ export type Draft =
       name: string;
       goalKind: Goal["kind"];
       target: string;
+      targetDate: string;
     }
   | {
       type: "account";
@@ -90,6 +92,7 @@ export const goalDraft = (account: SavingsAccount, goal: Goal): GoalEdit => ({
   name: goal.name,
   goalKind: goal.kind,
   target: goal.target ?? "",
+  targetDate: goal.target_date ?? "",
   active: goal.active,
 });
 export const accountDraft = (account: SavingsAccount): AccountEdit => ({
@@ -123,6 +126,7 @@ export function changed(draft: Draft): boolean {
         draft.name !== draft.goal.name ||
         draft.goalKind !== draft.goal.kind ||
         draft.target !== (draft.goal.target ?? "") ||
+        draft.targetDate !== (draft.goal.target_date ?? "") ||
         draft.active !== draft.goal.active
       );
     case "account": {
@@ -162,7 +166,11 @@ export function problem(draft: Draft, goalAccount: (goalId: string) => string | 
   switch (draft.type) {
     case "goal":
     case "new-goal":
-      return nameProblem(draft.name) || targetProblem(draft.goalKind, draft.target);
+      return (
+        nameProblem(draft.name) ||
+        targetProblem(draft.goalKind, draft.target) ||
+        (draft.targetDate && !draft.target ? "Set a target before its date." : "")
+      );
     case "account":
     case "new-account": {
       const goals =
@@ -214,6 +222,7 @@ export function writeFor(entity: string, draft: Draft): WriteSpec<unknown> {
         name: draft.name.trim(),
         kind: draft.goalKind,
         target: draft.target || null,
+        target_date: (draft.target && draft.targetDate) || null,
         active: draft.active,
         expected_revision: draft.goal.revision,
       });
@@ -222,6 +231,7 @@ export function writeFor(entity: string, draft: Draft): WriteSpec<unknown> {
         name: draft.name.trim(),
         kind: draft.goalKind,
         target: draft.target || null,
+        target_date: (draft.target && draft.targetDate) || null,
         expected_account_revision: draft.account.revision,
       });
     case "account":

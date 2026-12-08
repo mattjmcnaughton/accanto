@@ -3,6 +3,7 @@
 from accanto.domains.monthly_comparison import (
     actual_metrics,
     breakdown,
+    cash_flow,
     compare_category,
     summary,
     with_estimates,
@@ -105,5 +106,6 @@ def explain_review(version, entries):
         "comparison": comparisons,
         "destination_comparisons": destinations,
         "summary": amounts,
+        "cash_flow": cash_flow(comparisons, amounts),
         "metrics": [*version["planned_metrics"], *actual_metrics(comparisons, amounts)],
     }

@@ -469,3 +469,46 @@ it("moves saved money from a goal card through the dialog", async () => {
   await showView("Table");
   expect(screen.getByRole("row", { name: /New savings record/ })).toBeTruthy();
 });
+
+it("shows what a dated goal takes to reach, not a projection, and edits its date", async () => {
+  const bicycle = goal({
+    name: "Bicycle",
+    kind: "finite",
+    target: "1500.00",
+    remaining_saved: "900.00",
+    target_date: "2027-06-05",
+    target_check: {
+      status: "in_progress",
+      target: "1500.00",
+      target_date: "2027-06-05",
+      months: 6,
+      start: "900.00",
+      monthly_contribution: null,
+      return_percent: null,
+      projected: null,
+      gap: "600.00",
+      needed_monthly: "100.00",
+      reached_on: null,
+      target_today: "1477.94",
+    },
+  });
+  serve([account([bicycle, unallocated])]);
+  const p = props();
+  render(<Savings {...p} />);
+  expect(await screen.findByText("Target $1,500.00 by June 2027")).toBeTruthy();
+  expect(screen.getByText("$100.00 a month for 6 months reaches it")).toBeTruthy();
+  expect(screen.getByText("$600.00 to go")).toBeTruthy();
+  expect(screen.queryByText(/Projected/)).toBeNull();
+  expect(screen.queryByText("Behind")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit Bicycle" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText(/^Target date/), {
+    target: { value: "2027-09-05" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  expect(savedBody(p)).toMatchObject({
+    method: "PUT",
+    body: { target: "1500.00", target_date: "2027-09-05", expected_revision: 4 },
+  });
+});

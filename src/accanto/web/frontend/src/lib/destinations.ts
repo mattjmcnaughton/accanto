@@ -1,5 +1,6 @@
 import { type LoadState, loadResource } from "./api";
 import type { WriteSpec } from "./monthly";
+import type { TargetCheck } from "./targets";
 
 export type DestinationKind = "investment" | "giving";
 export interface Opening {
@@ -22,6 +23,10 @@ export interface Destination {
   /** Investments only: how the account is held. */
   tax_treatment?: TaxTreatment;
   liquidity?: Liquidity;
+  /** Investments only: market value to reach by a date, and its check (TDD 29). */
+  balance_target?: string | null;
+  balance_target_date?: string | null;
+  target_check?: TargetCheck | null;
 }
 export type ContributionFrequency = "monthly" | "annual";
 /** Taxable brokerage, or tax-advantaged such as a 401(k), IRA or HSA. */
@@ -38,6 +43,8 @@ export interface Expectations {
   expected_return_percent: string | null;
   expected_contribution: string | null;
   expected_contribution_frequency: ContributionFrequency;
+  balance_target: string | null;
+  balance_target_date: string | null;
 }
 export interface Contribution {
   uuid: string;

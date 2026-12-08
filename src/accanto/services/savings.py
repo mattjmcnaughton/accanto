@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import insert, select, update
 
 from accanto.db import read_snapshot
+from accanto.domains.entity import entity_today
 from accanto.domains.savings import (
     SavingEvent,
     SavingsShortfallError,
@@ -18,6 +19,8 @@ from accanto.domains.savings import (
     reconciliation_delta,
     replay_savings,
 )
+from accanto.domains.targets import dated_target_check, target_date_allowed
+from accanto.dtos.targets import check_view
 from accanto.models import monthly as m
 from accanto.models import savings as s
 from accanto.services.access import RejectionError
@@ -290,17 +293,56 @@ async def attach_entry(
     await saving_facts(session, entity["id"])
 
 
+def goal_target_date(value, target, entity):
+    """A goal's target date (TDD 29): needs a Saving target, within 100 years."""
+    if value is None:
+        return None
+    if target is None:
+        raise ValueError("Set a target before its date.")
+    day = date.fromisoformat(value)
+    target_date_allowed(day, entity_today(datetime.now(UTC), entity["time_zone"]))
+    return day
+
+
+def goal_check(row, remaining, entity, today):
+    """What it takes to reach a dated Saving target: the gap and the level
+    monthly amount by the date (TDD 29). Cash does not grow, and no Plan
+    allocation decides it. Archived goals carry none."""
+    if row["target_date"] is None or row["target"] is None or not row["active"]:
+        return None
+    return check_view(
+        dated_target_check(
+            row["target"],
+            row["target_date"],
+            today,
+            start=remaining,
+            inflation_percent=entity["inflation_percent"],
+        )
+    )
+
+
 async def snapshot(session, account):
     rows, balances, contributions = await saving_facts(session, account["entity_id"])
+    entity = (
+        (
+            await session.execute(
+                select(m.entities).where(m.entities.c.id == account["entity_id"])
+            )
+        )
+        .mappings()
+        .one()
+    )
     return account_view(
         account,
         [row for row in rows if row["account_id"] == account["id"]],
         balances,
         contributions,
+        entity,
     )
 
 
-def account_view(account, rows, balances, contributions):
+def account_view(account, rows, balances, contributions, entity):
+    today = entity_today(datetime.now(UTC), entity["time_zone"])
     goals = [
         {
             "uuid": str(row["uuid"]),
@@ -308,6 +350,10 @@ def account_view(account, rows, balances, contributions):
             "role": row["role"],
             "kind": row["kind"],
             "target": str(row["target"]) if row["target"] is not None else None,
+            "target_date": None
+            if row["target_date"] is None
+            else row["target_date"].isoformat(),
+            "target_check": goal_check(row, balances[str(row["uuid"])], entity, today),
             "opening_amount": str(row["opening_amount"]),
             "remaining_saved": str(balances[str(row["uuid"])]),
             "contribution_progress": str(contributions[str(row["uuid"])]),
@@ -354,7 +400,7 @@ async def read_accounts(session, token, entity_uuid):
         for goal in goals:
             by_account[goal["account_id"]].append(goal)
         return [
-            account_view(row, by_account[row["id"]], balances, contributions)
+            account_view(row, by_account[row["id"]], balances, contributions, entity)
             for row in rows
         ]
 
@@ -826,6 +872,9 @@ async def write_savings(session, entity, operation, payload, target, audit):
             )
         try:
             target_value = goal_target(payload["kind"], payload["target"])
+            target_date = goal_target_date(
+                payload.get("target_date"), target_value, entity
+            )
         except ValueError as error:
             invalid(error)
         row = (
@@ -839,6 +888,7 @@ async def write_savings(session, entity, operation, payload, target, audit):
                         role="ordinary",
                         kind=payload["kind"],
                         target=target_value,
+                        target_date=target_date,
                         opening_amount=Decimal("0.00"),
                     )
                     .returning(s.goals)
@@ -885,6 +935,13 @@ async def write_savings(session, entity, operation, payload, target, audit):
             )
         try:
             target_value = goal_target(payload["kind"], payload["target"])
+            if payload.get("keep_target_date"):
+                kept = row["target_date"] if target_value is not None else None
+                target_date = kept
+            else:
+                target_date = goal_target_date(
+                    payload.get("target_date"), target_value, entity
+                )
         except ValueError as error:
             invalid(error)
         updated = (
@@ -896,6 +953,7 @@ async def write_savings(session, entity, operation, payload, target, audit):
                         name=payload["name"],
                         kind=payload["kind"],
                         target=target_value,
+                        target_date=target_date,
                         active=payload["active"],
                         revision=row["revision"] + 1,
                     )

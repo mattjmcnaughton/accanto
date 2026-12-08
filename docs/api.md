@@ -279,6 +279,12 @@ Create a later goal with `{"name":"Home repair","kind":"ongoing","target":null,
 "expected_account_revision":1}`. Its opening is zero and it does not move any
 money. Edit an ordinary goal by sending `name`, `kind`, optional `target`, `active`,
 and its `expected_revision`. Its account association and identity cannot move.
+A goal with a target may also carry a `target_date` (on create and edit; an
+edit that omits it keeps it, null clears it, and clearing the target clears it;
+a date without a target is a 422). A goal with a date reads back a
+`target_check`: what it takes to reach the target by then, `gap` and
+`needed_monthly` (rounded up), with no growth and no projection
+([TDD 29](tdds/29-dated-targets.md)).
 Inactive goals retain their opening, history and references. Unallocated has no
 independent edit or lifecycle command. All writes require the shared
 `Idempotency-Key`; an identical retry returns the recorded response, while
@@ -662,6 +668,16 @@ income difference `null`; no spending entries makes spending actual/difference
 `null`. Explicit zero entries are known zero. This partial slice does not claim a
 complete cashflow or savings result.
 
+`cash_flow` is the Recorded net cash flow so far: `income`, `outflows` (one
+amount per outflow category, `null` when unknown, never zero), `total_out` (the
+known outflows), `net` (`null` without income), `savings_funded`,
+`net_without_savings_funded`, `built` (Built this month: saving plus investing
+less `savings_funded`), `incomplete`, and `missing`, the lines that leave an
+amount unknown as `{category, id, name}`; `id` and `name` are `null` for a
+category with no entry and no planned line. Each actual metric also carries
+`missing`: the lines behind its `unavailable_reason`, empty when it is
+available.
+
 Review response `version` contains the saved destination and funding lines.
 `expected` exposes saving, investing, giving, savings funding, funding and
 allocation totals from the selected version. `differences` exposes saving,
@@ -860,6 +876,19 @@ Investments also carry two traits on create, edit and list: `tax_treatment`
 or `illiquid`, such as a house). An edit that omits or nulls one keeps it.
 Giving recipients refuse them (`422 invalid_traits`). Neither changes
 contributions, observations, net worth or projections yet.
+
+Investments may carry a dated **balance target** ([TDD 29](tdds/29-dated-targets.md)):
+`balance_target` (positive USD, future dollars) and `balance_target_date`, set
+together or both null, within 100 years. It is the market value to reach, apart
+from the cumulative contribution `target`. An edit that omits both keeps them;
+sending either writes both. Each investment with one reads back a
+`target_check`, computed on read and never stored: `status` (`reached`,
+`on_track`, `behind`, `missed`, or `unknown` without an observed value),
+`projected` (from the latest observation at the expected return, else the
+Entity default, named in `return_source`, with the expected contribution, as
+`GET /projections` grows it), `gap` (target − projected; negative is ahead),
+`needed_monthly` (rounded up), `reached_on` at the expected contribution and
+`target_today` at the Entity's inflation. Giving recipients refuse it (422).
 
 `GET /projections?years=N` (1–100, default 20) projects from the Entity's today:
 each investment starts at its latest observed value and compounds monthly at the

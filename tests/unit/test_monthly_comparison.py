@@ -1,7 +1,9 @@
 """Independently worked, deliberately synthetic monthly comparison examples."""
 
 from accanto.domains.monthly_comparison import (
+    actual_metrics,
     breakdown,
+    cash_flow,
     compare_category,
     ratio,
     summary,
@@ -204,3 +206,91 @@ def test_unknown_spending_withholds_net_saving_even_when_other_outflows_known():
         ]
         == "-12.50"
     )
+
+
+def test_cash_flow_counts_what_is_recorded_so_far_and_names_the_gaps():
+    def line(identity, name, planned):
+        return {"id": identity, "name": name, "planned": planned}
+
+    def spent(category, amount, origin="income", **extra):
+        return {
+            "category": category,
+            "amount": amount,
+            "funding_origin": origin,
+            **extra,
+        }
+
+    entries = {
+        "income": [spent("income", "4000.00", source_id="pay")],
+        "fixed_cost": [spent("fixed_cost", "1500.00", fixed_cost_id="rent")],
+        "spending": [
+            spent("spending", "400.00"),
+            spent("spending", "200.00", "savings"),
+        ],
+        "saving": [spent("saving", "700.00", saving_goal_id="trip")],
+        "investing": [],
+        "giving": [spent("giving", "50.00")],
+    }
+    expected = {
+        "income": [line("pay", "Salary", "4000.00")],
+        "fixed_cost": [
+            line("rent", "Rent", "1500.00"),
+            line("ins", "Insurance", "90.00"),
+        ],
+        "spending": [],
+        "saving": [line("trip", "Trip", "700.00")],
+        "investing": [line("brk", "Brokerage", "300.00")],
+        "giving": [],
+    }
+    keys = {
+        "income": "source_id",
+        "fixed_cost": "fixed_cost_id",
+        "spending": "spending_subcategory_id",
+        "saving": "saving_goal_id",
+        "investing": "investment_id",
+        "giving": "giving_recipient_id",
+    }
+    comparisons = {
+        category: compare_category(expected[category], rows, keys[category], "0.00")
+        for category, rows in entries.items()
+    }
+    amounts = summary(comparisons, [e for rows in entries.values() for e in rows])
+    flow = cash_flow(comparisons, amounts)
+    # Out so far: 1500 + 600 + 700 + 50; investing stays unknown, not zero.
+    assert flow["outflows"]["investing"] is None
+    assert flow["total_out"] == "2850.00"
+    assert flow["net"] == "1150.00"
+    assert flow["savings_funded"] == "200.00"
+    assert flow["net_without_savings_funded"] == "1350.00"
+    # Built: 700 saved + nothing recorded invested - 200 spent from savings.
+    assert flow["built"] == "500.00"
+    assert flow["incomplete"]
+    assert flow["missing"] == [
+        {"category": "fixed_cost", "id": "ins", "name": "Insurance"},
+        {"category": "investing", "id": "brk", "name": "Brokerage"},
+    ]
+
+    metrics = {m["numerator_label"]: m for m in actual_metrics(comparisons, amounts)}
+    assert metrics["All fixed costs"]["missing"] == [flow["missing"][0]]
+    assert metrics["All investment contributions"]["missing"] == [flow["missing"][1]]
+    # Net saving waits on the planned investing and fixed lines, not on giving.
+    assert metrics["Net saving"]["missing"] == flow["missing"]
+    assert metrics["New saving"]["percentage"] == "17.50"
+    assert metrics["New saving"]["missing"] == []
+
+
+def test_cash_flow_without_income_has_no_net_and_names_the_empty_category():
+    comparisons = {
+        category: compare_category([], [], None, "0.00")
+        for category in ("income", "fixed_cost", "spending", "saving", "investing")
+    }
+    comparisons["giving"] = compare_category(
+        [], [{"category": "giving", "amount": "25.00"}], None, "0.00"
+    )
+    flow = cash_flow(comparisons, summary(comparisons, []))
+    assert flow["net"] is None
+    assert flow["net_without_savings_funded"] is None
+    assert flow["total_out"] == "25.00"
+    assert flow["built"] is None
+    assert {"category": "income", "id": None, "name": None} in flow["missing"]
+    assert not any(gap["category"] == "giving" for gap in flow["missing"])

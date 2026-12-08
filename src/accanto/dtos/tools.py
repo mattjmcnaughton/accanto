@@ -55,6 +55,7 @@ from accanto.dtos.savings import (
 )
 from accanto.dtos.schedules import ScheduleInput, SkipInput
 from accanto.dtos.spending_alerts import SpendingAlertEdit, SpendingAlertInput
+from accanto.dtos.targets import TargetCheck
 
 # Preserve decimal strings and unknown amounts; never coerce money to floats.
 Amount = Annotated[str, Field(pattern=r"^-?\d+(?:\.\d+)?$")]
@@ -141,6 +142,35 @@ class Component(Output):
     amount: Amount | None
 
 
+class MissingLine(Output):
+    """A planned line with no entry; id and name None: a category with neither."""
+
+    category: Category
+    id: UUID | None
+    name: "Untrusted | None"
+
+
+class CashFlow(Output):
+    """Recorded net cash flow so far: net income less the five outflow categories.
+
+    An unknown category is None, never zero; while incomplete the figures are what
+    is recorded so far, and missing names what is still unknown.
+    """
+
+    income: Amount | None
+    outflows: dict[str, Amount | None]
+    total_out: Amount | None
+    net: Amount | None
+    savings_funded: Amount | None
+    net_without_savings_funded: Amount | None
+    built: Amount | None = Field(
+        description="Built this month: new saving plus investment contributions, "
+        "less outflows funded from savings. Not a change in net worth."
+    )
+    incomplete: bool
+    missing: list[MissingLine]
+
+
 class Metric(Output):
     key: str
     basis: Literal["planned", "actual"]
@@ -152,6 +182,7 @@ class Metric(Output):
     percentage: Amount | None
     unavailable_reason: str | None
     components: list[Component]
+    missing: list[MissingLine] = []
 
 
 class MonthlyReview(Output):
@@ -159,6 +190,7 @@ class MonthlyReview(Output):
     version_id: UUID
     categories: list[CategoryComparison]
     summary: Summary
+    cash_flow: CashFlow
     metrics: list[Metric]
 
 
@@ -236,14 +268,27 @@ def project_review(result) -> MonthlyReview:
             for comparison in (result["comparison"][category],)
         ],
         summary=Summary(**_select(Summary, result["summary"])),
+        cash_flow=CashFlow(
+            **_select(CashFlow, result["cash_flow"])
+            | {
+                "missing": [
+                    MissingLine(**_select(MissingLine, line))
+                    for line in result["cash_flow"]["missing"]
+                ]
+            }
+        ),
         metrics=[
             Metric(
-                **_select(Metric, metric)
+                **_select(Metric, {"missing": [], **metric})
                 | {
                     "components": [
                         Component(**_select(Component, component))
                         for component in metric["components"]
-                    ]
+                    ],
+                    "missing": [
+                        MissingLine(**_select(MissingLine, line))
+                        for line in metric.get("missing", [])
+                    ],
                 }
             )
             for metric in result["metrics"]
@@ -407,6 +452,14 @@ class Goal(Output):
     remaining_saved: Money
     remaining_to_target: Money | None
     percent_of_target: Amount | None
+    target_date: date | None = Field(
+        default=None, description="The date to reach the target by (TDD 29)."
+    )
+    target_check: TargetCheck | None = Field(
+        default=None,
+        description="With a target date: the gap and the monthly amount needed "
+        "to reach the target by then. Cash does not grow.",
+    )
     active: bool
     completed: bool
     revision: int
@@ -454,6 +507,18 @@ class Destination(Output):
     liquidity: Literal["liquid", "illiquid"] | None = Field(
         default=None,
         description="Investments only: liquid (stock) or illiquid (house).",
+    )
+    balance_target: Money | None = Field(
+        default=None,
+        description="Investments only: market value to reach by "
+        "balance_target_date, in future USD (TDD 29). Not the contribution target.",
+    )
+    balance_target_date: date | None = None
+    target_check: TargetCheck | None = Field(
+        default=None,
+        description="Investments only, with a balance target: whether it is on "
+        "track, computed by the server from the latest value, expected return and "
+        "expected contribution.",
     )
 
 
@@ -761,6 +826,8 @@ def project_savings(accounts) -> SavingsList:
                         target=g["target"],
                         remaining_saved=g["remaining_saved"],
                         **_gap(g["target"], g["remaining_saved"]),
+                        target_date=g.get("target_date"),
+                        target_check=g.get("target_check"),
                         active=g["active"],
                         completed=g["completed"],
                         revision=g["revision"],
@@ -793,6 +860,9 @@ def project_destinations(kind, rows) -> DestinationList:
                 ),
                 tax_treatment=r.get("tax_treatment"),
                 liquidity=r.get("liquidity"),
+                balance_target=r.get("balance_target"),
+                balance_target_date=r.get("balance_target_date"),
+                target_check=r.get("target_check"),
             )
             for r in rows
         ],

@@ -170,7 +170,66 @@ it("permits a destination without a target or opening", async () => {
         expected_contribution_frequency: "monthly",
         tax_treatment: "taxable",
         liquidity: "liquid",
+        balance_target: null,
+        balance_target_date: null,
       },
+    }),
+    expect.any(Function),
+  );
+});
+
+const check = {
+  status: "behind",
+  target: "550000.00",
+  target_date: "2032-12-05",
+  months: 72,
+  start: "400000.00",
+  monthly_contribution: "300.00",
+  return_percent: "3.00",
+  return_source: "investment",
+  projected: "501225.67",
+  gap: "48774.33",
+  needed_monthly: "919.89",
+  reached_on: "2035-07-05",
+  target_today: "460616.34",
+};
+
+it("shows a balance target's check as the server computed it and sets one with a date", async () => {
+  mock({
+    "/investments": [
+      {
+        ...destination,
+        balance_target: "550000.00",
+        balance_target_date: "2032-12-05",
+        target_check: check,
+      },
+    ],
+  });
+  const p = props();
+  render(<Destinations {...p} />);
+  await show("Cards");
+  expect(await screen.findByText("Target $550,000.00 by December 2032")).toBeTruthy();
+  expect(screen.getByText("Behind")).toBeTruthy();
+  expect(
+    screen.getByText("Projected $501,225.67 at 3.00% a year and $300.00 a month"),
+  ).toBeTruthy();
+  expect(screen.getByText("$48,774.33 short · $919.89 a month would reach it")).toBeTruthy();
+  expect(screen.getByText("At this pace it's reached around July 2035")).toBeTruthy();
+  expect(screen.getByText("≈ $460,616.34 in today's dollars")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit Example fund settings" }));
+  fireEvent.change(screen.getByLabelText("Target date"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save investment" }));
+  expect(await screen.findByText("Enter a balance target and its date together.")).toBeTruthy();
+  expect(p.save).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Target date"), { target: { value: "2033-01-05" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save investment" }));
+  expect(p.save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: expect.objectContaining({
+        balance_target: "550000.00",
+        balance_target_date: "2033-01-05",
+      }),
     }),
     expect.any(Function),
   );
