@@ -98,7 +98,7 @@ async def admit_identity(session, claims, config, time_zone="UTC"):
     if (
         claims.get("iss") != config.oidc_issuer
         or claims.get("email_verified") is not True
-        or claims.get("email") not in config.oidc_allowed_emails
+        or not config.email_allowed(claims.get("email"))
     ):
         raise RejectionError(
             "identity_not_admitted", "This identity is not admitted.", 403

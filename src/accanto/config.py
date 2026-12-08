@@ -75,5 +75,11 @@ class Settings(BaseSettings):
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
+    def email_allowed(self, email: object) -> bool:
+        """Whether ``email`` is on the allowlist. Email case never matters."""
+        return isinstance(email, str) and email.strip().casefold() in {
+            allowed.strip().casefold() for allowed in self.oidc_allowed_emails
+        }
+
 
 settings = Settings()

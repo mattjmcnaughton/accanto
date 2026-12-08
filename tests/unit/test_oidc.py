@@ -66,3 +66,10 @@ async def signed_identity(failure):
                 "synthetic-nonce",
                 "synthetic-verifier-very-long-value-12345678901234567890",
             )
+
+
+def test_the_allowlist_ignores_email_case_on_both_sides() -> None:
+    config = Settings(oidc_allowed_emails=[" Synthetic@Example.test "])
+    assert config.email_allowed("synthetic@EXAMPLE.TEST")
+    assert not config.email_allowed("other@example.test")
+    assert not config.email_allowed(None)
