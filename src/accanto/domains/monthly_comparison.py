@@ -46,6 +46,21 @@ def compare_category(expected, entries, identity_key, planned):
     }
 
 
+def funding_split(entries):
+    """Recorded outflows split by Funding origin: from income and from savings.
+
+    Each entry has exactly one origin, and a refund keeps its purchase's, so the
+    parts add up to the recorded total. Both are None, like recorded, with no entry.
+    """
+    if not entries:
+        return {"income_funded": None, "savings_funded": None}
+    savings = total([e for e in entries if e.get("funding_origin") == "savings"])
+    return {
+        "income_funded": str(total(entries) - savings),
+        "savings_funded": str(savings),
+    }
+
+
 def breakdown(entries, identity_key, name_key):
     """Recorded entries grouped by assignment, with no planned amounts.
 

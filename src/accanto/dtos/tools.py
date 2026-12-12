@@ -125,6 +125,10 @@ class CategoryComparison(Output):
     # (negative when estimates exceed planned; estimates need not add up).
     estimated: Amount | None = None
     unestimated: Amount | None = None
+    # Fixed costs and spending only, None with no entry: recorded split by funding
+    # origin; the two add up to recorded.
+    income_funded: Amount | None = None
+    savings_funded: Amount | None = None
 
 
 class Summary(Output):
@@ -256,6 +260,8 @@ def project_review(result) -> MonthlyReview:
                 ],
                 estimated=comparison.get("estimated"),
                 unestimated=comparison.get("unestimated"),
+                income_funded=comparison.get("income_funded"),
+                savings_funded=comparison.get("savings_funded"),
             )
             for category in (
                 "income",

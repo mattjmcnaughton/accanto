@@ -488,6 +488,10 @@
     display: inline;
     margin-left: 6px;
   }
+  .ar .step .amt-col small.ar-split {
+    display: block;
+    margin-left: 0;
+  }
   .ar .step .meter,
   .ar .ask,
   .ar .lines {

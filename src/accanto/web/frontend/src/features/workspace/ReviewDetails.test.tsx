@@ -256,13 +256,21 @@ it("groups guilt-free spending by subcategory without planned amounts per group"
         spending_difference: "-718.85",
         comparison: {
           income: empty,
-          fixed_cost: empty,
+          // Nothing paid from savings: no split to show.
+          fixed_cost: {
+            ...empty,
+            recorded: "40.00",
+            income_funded: "40.00",
+            savings_funded: "0.00",
+          },
           spending: {
             ...empty,
             planned: "800.00",
             recorded: "81.15",
             incomplete: false,
             difference: "-718.85",
+            income_funded: "19.05",
+            savings_funded: "62.10",
             unplanned: [dinner, lunch, gum],
             breakdown: [
               {
@@ -282,6 +290,8 @@ it("groups guilt-free spending by subcategory without planned amounts per group"
     />,
   );
   const spending = within(section("Guilt-free spending"));
+  expect(spending.getByText("$19.05 from income, $62.10 from savings")).toBeDefined();
+  expect(within(section("Fixed costs")).queryByText(/from savings/)).toBeNull();
   fireEvent.click(spending.getByRole("button", { name: "3 entries" }));
   // Each entry appears once, under its group; groups carry no planned or difference figures.
   expect(spending.queryByText(/Unplanned activity/)).toBeNull();

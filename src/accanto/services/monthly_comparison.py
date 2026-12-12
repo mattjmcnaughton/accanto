@@ -5,6 +5,7 @@ from accanto.domains.monthly_comparison import (
     breakdown,
     cash_flow,
     compare_category,
+    funding_split,
     summary,
     with_estimates,
 )
@@ -101,6 +102,10 @@ def explain_review(version, entries):
         "breakdown": lines,
         **estimate_totals,
     }
+    for category in ("fixed_cost", "spending"):
+        comparisons[category].update(
+            funding_split([e for e in entries if e["category"] == category])
+        )
     amounts = summary(comparisons, entries)
     return {
         "comparison": comparisons,
