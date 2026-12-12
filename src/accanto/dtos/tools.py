@@ -627,6 +627,11 @@ class InboxItem(Output):
     cleared: bool
     approved: bool
     split_of: str | None
+    split_total: Money | None = Field(
+        default=None,
+        description="When this is one line of a split, the whole transaction's "
+        "amount: choose for this line's part only.",
+    )
     status: str
     entry_id: UUID | None
     rejection: str | None
@@ -923,6 +928,7 @@ def project_item(row) -> InboxItem:
         cleared=row["cleared"],
         approved=row["approved"],
         split_of=row["parent_ref"],
+        split_total=(row.get("split") or {}).get("total"),
         status=row["status"],
         entry_id=_id(row["actual_entry_id"]),
         rejection=(row["rejection"] or {}).get("code"),
@@ -1034,7 +1040,7 @@ def _first_day(value: date) -> date:
 
 FirstDay = Annotated[date, AfterValidator(_first_day)]
 Kind = Literal["investment", "giving"]
-InboxStatus = Literal["waiting", "skipped", "recorded", "conflict", "removed"]
+InboxStatus = Literal["waiting", "skipped", "recorded", "conflict", "removed", "split"]
 
 
 class PlanRef(Input):
@@ -1446,6 +1452,19 @@ class SkipItem(ItemRevision):
 
 class ResolveItem(ItemRevision):
     resolution: Literal["keep", "delete"]
+
+
+class SplitItem(ItemRevision):
+    amounts: list[MoneyIn] = Field(
+        min_length=2,
+        max_length=20,
+        description='Positive line amounts, such as ["40.00", "60.00"], '
+        "that add up exactly to the item's amount; each line keeps its sign.",
+    )
+
+
+class UnsplitItem(ItemRevision):
+    """item_id: any line of the split; expected_revision: that line's."""
 
 
 class SaveActivity(ActivityInput):

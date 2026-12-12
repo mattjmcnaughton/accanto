@@ -513,7 +513,7 @@ export function inboxApi(
       return HttpResponse.json(runView());
     }),
     http.get(`${entity}/inbox`, () =>
-      HttpResponse.json(state.items.filter((i) => i.status !== "removed")),
+      HttpResponse.json(state.items.filter((i) => !["removed", "split"].includes(i.status))),
     ),
     http.get(`${entity}/inbox/linked-entries`, () => {
       const items = state.items.filter((i) => i.status !== "removed");
@@ -632,6 +632,37 @@ export function inboxApi(
       if (body.expected_revision !== it.revision)
         return reject(409, "stale_revision", "Reload the current record and reconcile.");
       const action = String(params.action);
+      if (action === "split") {
+        // Lines take the item's sign and sit right after it (TDD 30).
+        const amounts = body.amounts as string[];
+        const sign = it.amount.startsWith("-") ? "-" : "";
+        const total = { lines: amounts.length, total: it.amount };
+        const lines = amounts.map((amount, i) => ({
+          ...it,
+          id: `${it.id.slice(0, -2)}${String(90 + i)}`,
+          source_ref: `${it.source_ref}~${i + 1}`,
+          parent_ref: it.source_ref,
+          split: total,
+          amount: `${sign}${amount}`,
+          proposal: null,
+          proposed_by: null,
+          revision: 1,
+        }));
+        state.items.splice(state.items.indexOf(it) + 1, 0, ...lines);
+        bump(it, { status: "split", proposal: null, proposed_by: null });
+        return HttpResponse.json({ ...it, lines });
+      }
+      if (action === "unsplit") {
+        const whole = state.items.find(
+          (x) => x.source_ref === it.parent_ref && x.status === "split",
+        );
+        if (!whole) return reject(409, "inbox_status", "This item is not split here.");
+        state.items = state.items.filter(
+          (x) => !(x.parent_ref === whole.source_ref && x.source_ref.includes("~")),
+        );
+        bump(whole, { status: "waiting" });
+        return HttpResponse.json({ ...whole, lines: [] });
+      }
       const allowed: Record<string, string> = {
         skip: "waiting",
         unskip: "skipped",

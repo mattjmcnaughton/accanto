@@ -17,6 +17,7 @@ from accanto.dtos.inbox import (
     RecordInput,
     ResolveInput,
     RevisionInput,
+    SplitInput,
 )
 from accanto.routers.authentication import Session, Token
 from accanto.services import inbox, inbox_proposals, inbox_record_batch
@@ -27,7 +28,7 @@ router = APIRouter(prefix="/api/entities/{entity_id}/inbox", tags=["inbox"])
 RequestKey = Annotated[
     str, Header(alias="Idempotency-Key", min_length=1, max_length=120)
 ]
-Status = Literal["waiting", "skipped", "recorded", "conflict", "removed"]
+Status = Literal["waiting", "skipped", "recorded", "conflict", "removed", "split"]
 
 
 def item_key(request_key, item_id) -> str:
@@ -382,6 +383,48 @@ async def undo(
     """Soft-delete the recorded entry through its delete command; item waits again."""
     return await inbox.remove_entry(
         session, token, entity_id, item_id, request_key, body.model_dump(), "undo"
+    )
+
+
+@router.post("/{item_id}/split")
+async def split(
+    entity_id: UUID,
+    item_id: UUID,
+    body: SplitInput,
+    session: Session,
+    token: Token,
+    request_key: RequestKey,
+):
+    """Split a waiting item into lines that each record as their own entry."""
+    return await write(
+        session,
+        token,
+        entity_id,
+        "inbox_split",
+        request_key,
+        body.model_dump(mode="json"),
+        item_id,
+    )
+
+
+@router.post("/{item_id}/unsplit")
+async def unsplit(
+    entity_id: UUID,
+    item_id: UUID,
+    body: RevisionInput,
+    session: Session,
+    token: Token,
+    request_key: RequestKey,
+):
+    """Rejoin a split made in Accanto, given the original or any of its lines."""
+    return await write(
+        session,
+        token,
+        entity_id,
+        "inbox_unsplit",
+        request_key,
+        body.model_dump(),
+        item_id,
     )
 
 

@@ -37,7 +37,7 @@ export type InboxCategory =
   | "saving"
   | "investing"
   | "giving";
-export type InboxStatus = "waiting" | "skipped" | "recorded" | "conflict" | "removed";
+export type InboxStatus = "waiting" | "skipped" | "recorded" | "conflict" | "removed" | "split";
 export type TransactionKind =
   | "ordinary"
   | "transfer_on_budget"
@@ -262,6 +262,18 @@ export const inbox = {
       note,
       items: items.map((it) => ({ item_id: it.id, expected_revision: it.revision })),
     },
+  }),
+  /** Split a waiting item into lines; amounts are positive and add up to it (TDD 30). */
+  split: (entityId: UUID, it: StagedTransaction, amounts: DecimalString[]): InboxWrite => ({
+    method: "POST",
+    path: `${item(entityId, it.id)}/split`,
+    body: { expected_revision: it.revision, amounts },
+  }),
+  /** Rejoin a split made in Accanto, given any of its lines. */
+  unsplit: (entityId: UUID, it: StagedTransaction): InboxWrite => ({
+    method: "POST",
+    path: `${item(entityId, it.id)}/unsplit`,
+    body: { expected_revision: it.revision },
   }),
   resolve: (entityId: UUID, it: StagedTransaction, resolution: "keep" | "delete"): InboxWrite => ({
     method: "POST",

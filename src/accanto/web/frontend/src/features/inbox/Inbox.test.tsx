@@ -253,6 +253,67 @@ it("ignores the other item of a schedule and YNAB pair with m, and z returns it"
   expect(writes[1].path).toBe("/api/entities/e/inbox/i2/unskip");
 });
 
+it("splits an item only when the lines add up, and unsplits a split made here", async () => {
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const whole = item({ amount: "-100.01", payee: "Example Market" });
+  const line = (n: number, amount: string) =>
+    item({
+      id: `l${n}`,
+      source_ref: `tx-1~${n}`,
+      parent_ref: "tx-1",
+      split: { lines: 2, total: "-100.01" },
+      amount,
+      payee: "Example Market",
+      revision: 1,
+    });
+  let listed = [whole];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const url = String(path);
+    if (init?.method === "POST") {
+      writes.push({ path: url, body: JSON.parse(String(init.body)) });
+      listed = url.endsWith("/split") ? [line(1, "-40.00"), line(2, "-60.01")] : [whole];
+      return new Response(JSON.stringify({ ...whole, status: "split", lines: listed }));
+    }
+    if (url.endsWith("/inbox")) return new Response(JSON.stringify(listed));
+    return new Response("[]");
+  });
+  render(
+    <Inbox
+      entity={session.entities[0]}
+      concealed={false}
+      busy={false}
+      refresh={0}
+      guard={() => true}
+      dirty={() => {}}
+      save={() => {}}
+      credentials={async () => session}
+    />,
+  );
+  await screen.findByText("One charge, several entries");
+  fireEvent.keyDown(document.body, { key: "S" });
+  const [first, second] = await screen.findAllByLabelText(/^Line \d/);
+  fireEvent.change(first, { target: { value: "40" } });
+  fireEvent.change(second, { target: { value: "60" } });
+  expect(screen.getByText("$0.01 left to split.")).toBeDefined();
+  const submit = screen.getByRole("button", { name: "Split into 2 lines" }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(second, { target: { value: "60.01" } });
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toEqual({
+    path: "/api/entities/e/inbox/i1/split",
+    body: { expected_revision: 3, amounts: ["40.00", "60.01"] },
+  });
+  expect(await screen.findByText(/split in Accanto into/)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Unsplit" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toEqual({
+    path: "/api/entities/e/inbox/l1/unsplit",
+    body: { expected_revision: 1 },
+  });
+});
+
 it("leaves keys pressed in the agent panel to the panel", async () => {
   const writes: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {

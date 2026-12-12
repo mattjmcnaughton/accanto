@@ -1,6 +1,7 @@
 """HTTP contracts for Transaction sources and the Transactions inbox."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -91,6 +92,16 @@ class BulkNoteInput(Input):
 
     note: str = Field(max_length=1000)
     items: list[BulkRevisionItem] = Field(min_length=1, max_length=200)
+
+
+LineAmount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+
+
+class SplitInput(RevisionInput):
+    """Line sizes, positive, that add up exactly to the item's size; each line
+    takes the item's sign (TDD 30)."""
+
+    amounts: list[LineAmount] = Field(min_length=2, max_length=20)
 
 
 class ResolveInput(Input):

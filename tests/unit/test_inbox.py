@@ -11,6 +11,7 @@ from accanto.domains.inbox import (
     StagedFacts,
     command_for,
     lookup_name,
+    split_amounts,
     synced_status,
     transition,
     validate_shape,
@@ -181,6 +182,41 @@ def test_source_changes_flag_recorded_items_and_never_unrecord_them():
     assert synced_status("recorded", deleted=False, changed=False) == "recorded"
     assert synced_status("waiting", deleted=True, changed=False) == "removed"
     assert synced_status("skipped", deleted=False, changed=True) == "skipped"
+    # A split original waits whole again when its amount changes in the source.
+    assert synced_status("split", deleted=False, changed=True) == "waiting"
+    assert synced_status("split", deleted=False, changed=False) == "split"
+    assert synced_status("split", deleted=True, changed=False) == "removed"
+
+
+def test_split_lines_take_the_item_sign_and_add_up_exactly():
+    assert split_amounts(Decimal("-100.01"), [Decimal("40.00"), Decimal("60.01")]) == [
+        Decimal("-40.00"),
+        Decimal("-60.01"),
+    ]
+    assert split_amounts(Decimal("25.00"), [Decimal("5.00"), Decimal("20.00")]) == [
+        Decimal("5.00"),
+        Decimal("20.00"),
+    ]
+    assert transition("waiting", "split") == "split"
+    assert transition("split", "unsplit") == "waiting"
+
+
+@pytest.mark.parametrize(
+    "amounts",
+    [
+        ["100.00"],  # one line is not a split
+        ["40.00", "60.00", "0.01"],  # a cent over
+        ["40.00", "59.99"],  # a cent short
+        ["-40.00", "140.00"],  # sizes are positive
+        ["0.00", "100.00"],
+        ["40.005", "59.995"],  # partial cents add up but are not cents
+        ["5.00"] * 21,  # too many lines (even though they would not add up)
+    ],
+)
+def test_split_rejects_lines_that_are_not_an_exact_partition(amounts):
+    with pytest.raises(InboxRejectionError) as error:
+        split_amounts(Decimal("-100.00"), [Decimal(a) for a in amounts])
+    assert error.value.code == "invalid_split"
 
 
 @pytest.mark.parametrize(
