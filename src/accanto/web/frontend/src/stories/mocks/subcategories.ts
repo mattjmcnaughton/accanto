@@ -1,6 +1,6 @@
+import { decimalToCents, inputMoney } from "../../lib/format";
 /** Synthetic subcategory assignments for stories, with the Review breakdown they imply (TDD 07). */
 import type { Activity, ReviewResult } from "../../lib/monthly";
-import { decimalToCents, inputMoney } from "../../lib/format";
 import * as data from "./fixtures";
 
 const [eating, books] = data.spendingSubcategories;
@@ -55,5 +55,27 @@ export const assignedReviews: Record<string, ReviewResult> = Object.fromEntries(
       spending: { ...review.comparison.spending, unplanned: spending, breakdown },
     };
     return [month, { ...review, entries, comparison }];
+  }),
+);
+
+/** Spending split as the API reports it if the largest entry each month were paid from savings. */
+export const savingsFundedReviews: Record<string, ReviewResult> = Object.fromEntries(
+  Object.entries(assignedReviews).map(([month, review]) => {
+    const spending = review.comparison?.spending;
+    const amounts = review.entries
+      .filter((e) => e.category === "spending")
+      .map((e) => decimalToCents(e.amount) ?? 0);
+    if (!spending || !amounts.length) return [month, review];
+    const largest = Math.max(...amounts);
+    const recorded = decimalToCents(spending.recorded ?? "0") ?? 0;
+    const comparison = {
+      ...review.comparison,
+      spending: {
+        ...spending,
+        income_funded: inputMoney(recorded - largest),
+        savings_funded: inputMoney(largest),
+      },
+    } as ReviewResult["comparison"];
+    return [month, { ...review, comparison }];
   }),
 );

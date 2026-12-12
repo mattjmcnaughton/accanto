@@ -678,6 +678,11 @@ category with no entry and no planned line. Each actual metric also carries
 `missing`: the lines behind its `unavailable_reason`, empty when it is
 available.
 
+`comparison.fixed_cost` and `comparison.spending` split `recorded` by Funding
+origin into `income_funded` and `savings_funded`, which add up to it; a refund
+counts toward its purchase's origin. Both are `null` when the category has no
+entry. The agent's Review read carries the same two fields on those categories.
+
 Review response `version` contains the saved destination and funding lines.
 `expected` exposes saving, investing, giving, savings funding, funding and
 allocation totals from the selected version. `differences` exposes saving,

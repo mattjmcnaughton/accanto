@@ -330,6 +330,13 @@ async def scenario():
             "incomplete": False,
             "missing": [],
         }
+        # The split by funding origin adds up to each section's recorded total.
+        for category, split in (
+            ("fixed_cost", ("2500.00", "0.00")),
+            ("spending", ("0.00", "1000.00")),
+        ):
+            comparison = complete["comparison"][category]
+            assert (comparison["income_funded"], comparison["savings_funded"]) == split
         assert (
             complete["comparison"]["fixed_cost"]["items"][0]["entries"][0]["uuid"]
             == fixed["uuid"]
@@ -363,6 +370,12 @@ async def scenario():
         assert changed["checkpoint_changed"] and changed["review"]["reviewed_at"]
         assert changed["comparison"]["spending"]["adjustments"][0]["amount"] == "40.00"
         assert len(changed["comparison"]["spending"]["adjustments"]) == 1
+        # The income-funded adjustment joins the savings-funded purchase.
+        spending = changed["comparison"]["spending"]
+        assert (spending["income_funded"], spending["savings_funded"]) == (
+            "40.00",
+            "1000.00",
+        )
         await command(
             "DELETE",
             f"/activity/{adjustment['uuid']}",

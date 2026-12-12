@@ -3,7 +3,7 @@ import { fn } from "storybook/test";
 import { MonthlyReview } from "../../features/workspace/MonthlyReview";
 import { mockApi, screenArgs, stateStory } from "../mocks/api";
 import { endedReviews, midMonthReviews } from "../mocks/midMonth";
-import { assignedActivity, assignedReviews } from "../mocks/subcategories";
+import { assignedActivity, assignedReviews, savingsFundedReviews } from "../mocks/subcategories";
 
 const meta = {
   title: "Screens/Monthly Review",
@@ -31,5 +31,11 @@ export const MonthEnded: Story = {
 export const Subcategorized: Story = {
   parameters: {
     msw: mockApi("loaded", { activity: assignedActivity, reviews: assignedReviews }),
+  },
+};
+/** Guilt-free spending partly paid from savings: the section splits it from income. */
+export const PaidFromSavings: Story = {
+  parameters: {
+    msw: mockApi("loaded", { activity: assignedActivity, reviews: savingsFundedReviews }),
   },
 };

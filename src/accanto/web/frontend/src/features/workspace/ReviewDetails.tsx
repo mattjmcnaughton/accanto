@@ -66,6 +66,9 @@ export type ReviewSection = {
   lists: Array<{ key: string; name: string; entries: Entry[] }>;
   /** The lines' planned column: guilt-free spending shows its optional estimates there. */
   plannedLabel: string;
+  /** Fixed costs and guilt-free spending: recorded split by funding origin. */
+  incomeFunded?: Amount;
+  savingsFunded?: Amount;
 };
 /** A question the Review asks about one unknown line, answered by recording an entry. */
 export type Resolution = { category: Category; id: string | null; name: string; amount: string };
@@ -271,6 +274,8 @@ export function reviewSections(review: ReviewView): ReviewSection[] {
       unknown,
       lists,
       plannedLabel: estimating ? "Estimated" : "Planned",
+      incomeFunded: group?.income_funded,
+      savingsFunded: group?.savings_funded,
     };
   });
 }
@@ -869,6 +874,7 @@ export function ReviewDetails({
           const recorded = cents(s.recorded);
           const planned = cents(s.planned);
           const toCome = !ended && s.unknown.length > 0;
+          const fromSavings = cents(s.savingsFunded);
           return (
             <section className="step" key={s.category} aria-label={s.name}>
               <span
@@ -919,6 +925,12 @@ export function ReviewDetails({
                       : `, ${money(Math.abs(diff))} ${diff < 0 ? "under" : "over"}`)}
                   {s.incomplete && s.recorded !== null && !toCome && ", incomplete"}
                 </small>
+                {fromSavings !== null && fromSavings !== 0 && (
+                  <small className="ar-split">
+                    {formatMoney(s.incomeFunded ?? null)} from income,{" "}
+                    {formatMoney(s.savingsFunded ?? null)} from savings
+                  </small>
+                )}
               </div>
               {recorded !== null && planned !== null ? (
                 <Meter value={recorded} max={planned} kind={kinds[s.category]} />

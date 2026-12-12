@@ -376,6 +376,10 @@ async def scenario():
                 "50.00",
                 "-850.00",
             )
+            assert (spending["income_funded"], spending["savings_funded"]) == (
+                "50.00",
+                "0.00",
+            )
             income = next(c for c in review["categories"] if c["category"] == "income")
             assert income["recorded"] is None  # unknown, not zero
 

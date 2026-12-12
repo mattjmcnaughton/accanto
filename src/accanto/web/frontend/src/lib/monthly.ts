@@ -242,6 +242,9 @@ export interface ComparisonGroup {
   /** Spending only, null without estimates: their sum, and planned minus it (negative when over). */
   estimated?: DecimalString | null;
   unestimated?: DecimalString | null;
+  /** Fixed costs and spending only, null with no entry: recorded split by funding origin. */
+  income_funded?: DecimalString | null;
+  savings_funded?: DecimalString | null;
 }
 export interface ReviewResult {
   comparison?: Record<

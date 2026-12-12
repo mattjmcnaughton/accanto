@@ -5,6 +5,7 @@ from accanto.domains.monthly_comparison import (
     breakdown,
     cash_flow,
     compare_category,
+    funding_split,
     ratio,
     summary,
     with_estimates,
@@ -99,6 +100,25 @@ def test_spending_breakdown_groups_every_entry_once_and_adds_up_to_the_total():
     unchanged, none = with_estimates(lines, [], "500.00")
     assert none == {"estimated": None, "unestimated": None}
     assert [x["estimated"] for x in unchanged] == [None, None, None]
+
+
+def test_funding_split_adds_up_to_recorded_and_refunds_keep_their_origin():
+    entries = [
+        {"amount": "120.00", "funding_origin": "income"},
+        {"amount": "900.00", "funding_origin": "savings"},
+        # A refund of a savings-funded purchase returns to savings.
+        {"amount": "-150.00", "funding_origin": "savings", "is_refund": True},
+        {"amount": "-5.25", "funding_origin": "income", "is_adjustment": True},
+    ]
+    assert funding_split(entries) == {
+        "income_funded": "114.75",
+        "savings_funded": "750.00",
+    }
+    assert funding_split(entries[:1]) == {
+        "income_funded": "120.00",
+        "savings_funded": "0.00",
+    }
+    assert funding_split([]) == {"income_funded": None, "savings_funded": None}
 
 
 def test_net_saving_and_savings_funded_investing_are_distinct():
