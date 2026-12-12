@@ -316,6 +316,7 @@ async def _history(session, entity_id, items):
             )
             snapshots = await entry_snapshots(session, found.mappings().all())
             entries = {snap["id"]: snap for snap in snapshots}
+        splits = await inbox.item_splits(session, entity_id, rows)
     history = []
     for row in rows:
         if row["status"] == "skipped":
@@ -332,6 +333,9 @@ async def _history(session, entity_id, items):
             "memo": latest.get("memo") and {"untrusted": latest["memo"]},
             "owner_chose": outcome,
         }
+        split = splits.get((row["source_id"], row["parent_ref"]))
+        if split:
+            past["split_of"] = split["total"]
         proposal = row["proposal"]
         if proposal and row["proposed_interface"] in {"agent", "mcp"}:
             if not (proposal.get("category") or proposal.get("skip")):
@@ -363,6 +367,7 @@ def _prompt(items, options, agent_md, history=(), evidence=None):
             "source_category": it.source_category and {"untrusted": it.source_category},
             "kind": it.kind,
             "note": it.note and {"untrusted": it.note},
+            "split_of": it.split_total,
         }
         for it in items
     ]

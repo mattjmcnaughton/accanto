@@ -122,7 +122,8 @@ pairs, and `save_*` creates or, given `id` and `expected_revision`, edits.
   destinations carry `remaining_to_target` and `percent_of_target`.
 - **Inbox:** `sync_source`, `set_proposals` (bulk, clear allowed),
   `record_inbox_items`, `skip_inbox_item(skip: bool)`, `undo_inbox_item`,
-  `resolve_inbox_conflict`.
+  `resolve_inbox_conflict`, `split_inbox_item`, `unsplit_inbox_item`
+  ([TDD 30](30-inbox-splits.md)).
 - **Activity:** `save_activity`, `record_known_total`, `delete_activity`,
   `save_refund`, `delete_refund`.
 - **Tags ([TDD 05](05-tags.md)):** `save_tag`, `delete_tag`, `set_entry_tags`.

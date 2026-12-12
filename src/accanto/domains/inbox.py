@@ -31,7 +31,10 @@ ASSIGNED = {
     "giving": "a giving recipient",
 }
 UNASSIGNED = "unassigned"
-Status = Literal["waiting", "skipped", "recorded", "conflict", "removed"]
+Status = Literal["waiting", "skipped", "recorded", "conflict", "removed", "split"]
+# A split made in Accanto (TDD 30): each line's source_ref is "<original>~<n>".
+SPLIT_MARK = "~"
+SPLIT_LINES = (2, 20)
 
 
 class InboxRejectionError(ValueError):
@@ -224,8 +227,13 @@ TRANSITIONS: dict[str, tuple[set[str], str | None]] = {
     "undo": ({"recorded"}, "waiting"),
     "keep": ({"conflict"}, "recorded"),
     "delete": ({"conflict"}, "removed"),
+    # Split targets the original; unsplit targets the original after the
+    # service finds it from any of its lines.
+    "split": ({"waiting"}, "split"),
+    "unsplit": ({"split"}, "waiting"),
 }
 STATUS_HINTS = {
+    "split": "This item is split into lines. Unsplit it first.",
     "skipped": "This item is skipped. Return it to the inbox first.",
     "recorded": "This item is already recorded.",
     "conflict": "This item changed in its source after recording. Resolve it first.",
@@ -247,7 +255,28 @@ def synced_status(status: str, *, deleted: bool, changed: bool) -> str:
         return "conflict" if deleted or changed else status
     if deleted:
         return "removed"
+    if status == "split" and changed:
+        # Its lines no longer add up: it waits whole again (TDD 30).
+        return "waiting"
     return status
+
+
+def split_amounts(total: Decimal, amounts: list[Decimal]) -> list[Decimal]:
+    """The signed lines of a split made in Accanto (TDD 30). amounts are 2 to 20
+    positive exact-cent sizes that add up exactly to the item's size; each line
+    takes the item's sign. Nothing is rounded."""
+    low, high = SPLIT_LINES
+    if not low <= len(amounts) <= high:
+        raise InboxRejectionError("invalid_split", f"Split into {low} to {high} lines.")
+    if any(a <= 0 or a != a.quantize(Decimal("0.01")) for a in amounts):
+        raise InboxRejectionError(
+            "invalid_split", "Each line is a positive whole number of cents."
+        )
+    if sum(amounts, Decimal(0)) != abs(total):
+        raise InboxRejectionError(
+            "invalid_split", f"The lines must add up to {abs(total)} exactly."
+        )
+    return [a if total > 0 else -a for a in amounts]
 
 
 # Payee lookup (TDD 28): the only text an inbox proposal run may send to a web

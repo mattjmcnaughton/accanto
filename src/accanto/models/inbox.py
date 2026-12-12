@@ -116,7 +116,8 @@ staged = table(
         name="staged_transaction_one_origin",
     ),
     CheckConstraint(
-        "status IN ('waiting', 'skipped', 'recorded', 'conflict', 'removed')"
+        "status IN ('waiting', 'skipped', 'recorded', 'conflict', 'removed', 'split')",
+        name="staged_transaction_status_check",
     ),
     CheckConstraint(
         "(status IN ('recorded', 'conflict')) = (actual_entry_id IS NOT NULL)",

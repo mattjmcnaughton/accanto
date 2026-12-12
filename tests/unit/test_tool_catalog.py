@@ -43,6 +43,8 @@ CATALOG_NAMES = [
     "set_routine_occurrence",
     "record_inbox_items",
     "skip_inbox_item",
+    "split_inbox_item",
+    "unsplit_inbox_item",
     "undo_inbox_item",
     "resolve_inbox_conflict",
     "propose_agent_instructions",

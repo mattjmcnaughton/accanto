@@ -220,7 +220,15 @@ export function searchable(
 
 export type Row =
   | { head: string; sub: string; warn?: boolean }
-  | { parent: string; payee: string; lines: number; total: string; waiting: number }
+  | {
+      parent: string;
+      payee: string;
+      lines: number;
+      total: string;
+      waiting: number;
+      /** A line to unsplit by, when the split was made in Accanto. */
+      local: StagedTransaction | null;
+    }
   | { it: StagedTransaction };
 
 /** Waiting items oldest first by month, split lines under their parent; then conflicts. */
@@ -247,6 +255,7 @@ export function rows(items: StagedTransaction[], view: View): Row[] {
             lines: it.split.lines,
             total: it.split.total,
             waiting: waiting.filter((i) => i.parent_ref === parent).length,
+            local: isLocalLine(it) ? it : null,
           });
       }
       out.push({ it });
@@ -269,6 +278,12 @@ export function rows(items: StagedTransaction[], view: View): Row[] {
   for (const it of list) out.push({ it });
   return out;
 }
+/** A line of a split made in Accanto rather than in YNAB (TDD 30). */
+export const isLocalLine = (it: StagedTransaction) =>
+  Boolean(it.parent_ref) && it.source_ref.includes("~");
+/** Only a whole transaction from a source can be split in Accanto. */
+export const isSplittable = (it: StagedTransaction) =>
+  it.status === "waiting" && Boolean(it.source_id) && !it.parent_ref;
 export const waitingLabel = (n: number) =>
   `${n} transaction${n === 1 ? "" : "s"} waiting in the inbox`;
 

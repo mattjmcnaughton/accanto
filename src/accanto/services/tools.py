@@ -1243,6 +1243,26 @@ def build_undo(args: t.ItemRevision):
     )
 
 
+def build_split(args: t.SplitItem):
+    return (
+        Command(
+            "inbox_split",
+            {"expected_revision": args.expected_revision, "amounts": args.amounts},
+            args.item_id,
+        ),
+        f"Split an inbox item into {len(args.amounts)} lines",
+    )
+
+
+def build_unsplit(args: t.UnsplitItem):
+    return (
+        Command(
+            "inbox_unsplit", {"expected_revision": args.expected_revision}, args.item_id
+        ),
+        "Unsplit an inbox item (its lines become one waiting item again)",
+    )
+
+
 def build_resolve(args: t.ResolveItem):
     if args.resolution == "keep":
         return (
@@ -2020,6 +2040,21 @@ CATALOG: tuple[CatalogTool, ...] = (
         "Skip an inbox item, or return it to waiting.",
         t.SkipItem,
         build_skip,
+    ),
+    _write(
+        "split_inbox_item",
+        "Split a waiting inbox item into 2 to 20 lines, such as one charge that "
+        "was part groceries and part a gift, when the owner asks. Each line "
+        "waits and records as its own entry; YNAB is not changed.",
+        t.SplitItem,
+        build_split,
+    ),
+    _write(
+        "unsplit_inbox_item",
+        "Rejoin a split made in Accanto into one waiting item, given any of its "
+        "lines. Undo recorded lines first.",
+        t.UnsplitItem,
+        build_unsplit,
     ),
     _write(
         "undo_inbox_item",

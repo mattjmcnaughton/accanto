@@ -1,7 +1,16 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type BrowserSession, type LoadState } from "../../lib/api";
 import { destinations } from "../../lib/destinations";
-import { decimalToCents, fmtDay, fmtMonth, fmtShort, formatMoney, money } from "../../lib/format";
+import {
+  decimalToCents,
+  fmtDay,
+  fmtMonth,
+  fmtShort,
+  formatMoney,
+  inputMoney,
+  money,
+  parseMoney,
+} from "../../lib/format";
 import {
   type Completion,
   type InboxCategory,
@@ -42,6 +51,7 @@ import {
   fundingName,
   isInflow,
   isReadyToAssign,
+  isSplittable,
   lineName,
   precheck,
   purchaseLabel,
@@ -234,6 +244,10 @@ export function Inbox(
   /** The note being written: the items it is for and its text so far. */
   const [noting, setNoting] = useState<Noting | null>(null);
   const [fixedForm, setFixedForm] = useState<FixedForm | null>(null);
+  /** The split being entered: the item and each line's amount as typed (TDD 30). */
+  const [splitForm, setSplitForm] = useState<{ it: StagedTransaction; lines: string[] } | null>(
+    null,
+  );
   /** Records this screen created, named until the reloaded lists include them. */
   const [made, setMade] = useState<
     Array<{ list: InboxCategory | "tag"; id: string; name: string }>
@@ -545,6 +559,26 @@ export function Inbox(
       setBusy(false);
       if (!quiet.current) refreshAll();
     }
+  }
+  async function submitSplit(form: { it: StagedTransaction; lines: string[] }) {
+    const amounts = form.lines.map(parseMoney);
+    if (amounts.some((c) => c === null || c <= 0)) return;
+    if (
+      await run(
+        inbox.split(
+          p.entity.id,
+          form.it,
+          amounts.map((c) => inputMoney(c ?? 0)),
+        ),
+      )
+    ) {
+      setSplitForm(null);
+      setToast({ text: `Split ${form.it.payee} into ${amounts.length} lines.` });
+    }
+  }
+  async function unsplit(line: StagedTransaction) {
+    if (await run(inbox.unsplit(p.entity.id, line)))
+      setToast({ text: `Rejoined ${line.payee} into one waiting item.` });
   }
   function refreshAll() {
     if (p.changed) p.changed();
@@ -1380,7 +1414,7 @@ export function Inbox(
       if (key === "Escape" || key === "?") setHelp(false);
       return;
     }
-    if (fixedForm) return;
+    if (fixedForm || splitForm) return;
     if (picker) {
       if (key === "Escape") setPicker(null);
       else if (key === "ArrowDown")
@@ -1517,6 +1551,15 @@ export function Inbox(
         // Select what is there, so typing starts a new search.
         search.current?.focus();
         return search.current?.select();
+      case "S":
+        if (!current || !isSplittable(current))
+          return setToast({
+            text: current?.parent_ref
+              ? "This is already a split line. Unsplit it to split differently."
+              : "Only a whole transaction waiting in the inbox can be split.",
+            tone: "warn",
+          });
+        return setSplitForm({ it: current, lines: ["", ""] });
       case "?":
         return setHelp(true);
       case "Escape":
@@ -1526,7 +1569,7 @@ export function Inbox(
   const keys = useRef(press);
   keys.current = press;
   const overlay = useRef(false);
-  overlay.current = Boolean(picker) || help || Boolean(fixedForm);
+  overlay.current = Boolean(picker) || help || Boolean(fixedForm) || Boolean(splitForm);
   useEffect(() => {
     // Capture runs before the workspace's own shortcuts, which skip handled events.
     const listener = (e: KeyboardEvent) => {
@@ -2086,9 +2129,19 @@ export function Inbox(
                 ) : "parent" in row ? (
                   <div className="ix-row par" key={`p-${row.parent}`}>
                     <span className="t">
-                      <b>{row.payee}</b> · split in YNAB into {row.lines} lines · {row.waiting}{" "}
-                      waiting
+                      <b>{row.payee}</b> · split in {row.local ? "Accanto" : "YNAB"} into{" "}
+                      {row.lines} lines · {row.waiting} waiting
                     </span>
+                    {row.local && (
+                      <button
+                        type="button"
+                        className="btn quiet sm"
+                        disabled={busy}
+                        onClick={() => row.local && void unsplit(row.local)}
+                      >
+                        Unsplit
+                      </button>
+                    )}
                     <span>{formatMoney(row.total.replace("-", ""))}</span>
                   </div>
                 ) : (
@@ -2340,6 +2393,15 @@ export function Inbox(
             </div>
           </form>
         </div>
+      )}
+      {splitForm && (
+        <SplitBox
+          form={splitForm}
+          busy={busy}
+          change={(lines) => setSplitForm({ ...splitForm, lines })}
+          submit={() => void submitSplit(splitForm)}
+          cancel={() => setSplitForm(null)}
+        />
       )}
       {help && <Help close={() => setHelp(false)} />}
     </div>
@@ -2656,6 +2718,16 @@ function Detail({
         </div>
       )}
       <NoteBox its={[it]} edit={note} press={press} />
+      {isSplittable(it) && (
+        <button type="button" className="ix-fld" onClick={() => press("S")}>
+          <Key k="S" />
+          <span>
+            <span className="fl">Split</span>
+            <span className="fv none">One charge, several entries</span>
+            <span className="fx">Each line records on its own. YNAB is not changed.</span>
+          </span>
+        </button>
+      )}
       {c.skip ? (
         <>
           <div className="lab">
@@ -2793,6 +2865,107 @@ function Detail({
         )}
       </div>
     </>
+  );
+}
+
+/** Enter a split's lines: positive amounts that must add up exactly to the item (TDD 30). */
+function SplitBox({
+  form,
+  busy,
+  change,
+  submit,
+  cancel,
+}: {
+  form: { it: StagedTransaction; lines: string[] };
+  busy: boolean;
+  change: (lines: string[]) => void;
+  submit: () => void;
+  cancel: () => void;
+}) {
+  const total = Math.abs(cents(form.it));
+  const parsed = form.lines.map(parseMoney);
+  const valid = parsed.every((c) => c !== null && c > 0);
+  // A blank line is still to fill in; only a typed amount can be wrong.
+  const bad = form.lines.some((x, i) => x.trim() && !((parsed[i] ?? 0) > 0));
+  const left = total - parsed.reduce<number>((sum, c) => sum + (c ?? 0), 0);
+  const ready = valid && left === 0;
+  return (
+    <div className="ix-ov" onClick={cancel} onKeyDown={undefined}>
+      <form
+        className="ix-pal create-form"
+        aria-label={`Split ${form.it.payee}`}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            cancel();
+          }
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) submit();
+        }}
+      >
+        <b>
+          Split {form.it.payee} · {money(total)}
+        </b>
+        <p className="note">Each line records as its own entry. YNAB is not changed.</p>
+        {form.lines.map((line, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional.
+          <div className="two" key={i}>
+            <label className="field">
+              <span>Line {i + 1} (USD)</span>
+              <input
+                // biome-ignore lint/a11y/noAutofocus: The form opens to ask for the first line.
+                autoFocus={i === 0}
+                inputMode="decimal"
+                placeholder="0.00"
+                value={line}
+                onChange={(e) => change(form.lines.map((x, j) => (j === i ? e.target.value : x)))}
+              />
+            </label>
+            {form.lines.length > 2 && (
+              <button
+                type="button"
+                className="btn quiet sm"
+                aria-label={`Remove line ${i + 1}`}
+                onClick={() => change(form.lines.filter((_, j) => j !== i))}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        ))}
+        <output className={`note${ready ? "" : " warn"}`}>
+          {bad
+            ? "Each line needs a positive amount, such as 12.50."
+            : left > 0
+              ? `${money(left)} left to split.`
+              : left < 0
+                ? `${money(-left)} over the transaction.`
+                : valid
+                  ? "The lines add up to the transaction."
+                  : "Fill in every line, or remove the empty one."}
+        </output>
+        <div className="create-form-actions">
+          <button type="submit" className="btn pri" disabled={busy || !ready}>
+            Split into {form.lines.length} lines
+          </button>
+          {form.lines.length < 20 && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => change([...form.lines, !bad && left > 0 ? inputMoney(left) : ""])}
+            >
+              Add line
+            </button>
+          )}
+          <button type="button" className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -3050,6 +3223,10 @@ const HELP: Array<[string, string]> = [
   [
     "m",
     "Same money from a schedule and from YNAB: keep this item and ignore its pair (or this one, when the pair is recorded), so it counts once. z returns it.",
+  ],
+  [
+    "S",
+    "Split a waiting item into 2 to 20 lines that add up to it, such as part groceries and part a gift. Each line waits and records as its own entry; YNAB is not changed. Unsplit on the split's row rejoins it while no line is recorded.",
   ],
   ["z", "Undo the last recording or ignore."],
   ["v", "Change the view: Waiting, Ignored, Recorded."],

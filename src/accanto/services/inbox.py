@@ -23,11 +23,13 @@ from sqlalchemy.exc import DBAPIError
 
 from accanto.db import read_snapshot
 from accanto.domains.inbox import (
+    SPLIT_MARK,
     Completion,
     InboxRejectionError,
     StagedFacts,
     StagedTransactionInput,
     command_for,
+    split_amounts,
     synced_status,
     transition,
     validate_shape,
@@ -389,7 +391,8 @@ async def read_inbox(
         if statuses:
             query = query.where(st.staged.c.status.in_(statuses))
         else:
-            query = query.where(st.staged.c.status != "removed")
+            # A split original is shown through its lines (TDD 30).
+            query = query.where(st.staged.c.status.notin_(["removed", "split"]))
         if month is not None:
             query = query.where(
                 st.staged.c.financial_date >= month,
@@ -692,8 +695,13 @@ async def write_inbox(session, entity, actor, operation, payload, target, audit)
     if operation.endswith("_source"):
         return await write_source(session, entity, operation, payload, target, audit)
     row = await staged_item(session, entity["id"], target)
-    before = await item_view(session, row)
     action = operation.removeprefix("inbox_")
+    if action in {"split", "unsplit"}:
+        try:
+            return await write_split(session, row, action, payload, audit)
+        except InboxRejectionError as error:
+            raise domain_rejection(error) from None
+    before = await item_view(session, row)
     try:
         status = transition(
             row["status"], "propose" if action == "clear_proposal" else action
@@ -754,6 +762,140 @@ async def write_inbox(session, entity, actor, operation, payload, target, audit)
     after = await item_view(session, record)
     await audit(st.staged, record["uuid"], before, after, action=operation)
     return after
+
+
+def is_local_line(row) -> bool:
+    """A line of a split made in Accanto, not one synced from the source."""
+    return bool(row["parent_ref"]) and SPLIT_MARK in row["source_ref"]
+
+
+async def local_lines(session, original):
+    return (
+        (
+            await session.execute(
+                select(st.staged)
+                .where(
+                    st.staged.c.source_id == original["source_id"],
+                    st.staged.c.parent_ref == original["source_ref"],
+                    st.staged.c.source_ref.contains(SPLIT_MARK),
+                )
+                .order_by(st.staged.c.id)
+            )
+        )
+        .mappings()
+        .all()
+    )
+
+
+async def write_split(session, row, action, payload, audit):
+    """Split a waiting item into lines that wait in its place, or rejoin them
+    (TDD 30). The original stays, status split, so sync still matches it."""
+    check_revision(row, payload["expected_revision"])
+    if action == "split":
+        if row["source_id"] is None or row["parent_ref"]:
+            raise InboxRejectionError(
+                "invalid_split",
+                "Only a whole transaction from a source can be split here.",
+            )
+        transition(row["status"], "split")
+        latest = row["latest"]
+        amounts = split_amounts(
+            Decimal(latest["amount"]), [Decimal(a) for a in payload["amounts"]]
+        )
+        original = row
+    else:
+        original = row
+        if is_local_line(row):
+            original = (
+                (
+                    await session.execute(
+                        select(st.staged).where(
+                            st.staged.c.source_id == row["source_id"],
+                            st.staged.c.source_ref == row["parent_ref"],
+                        )
+                    )
+                )
+                .mappings()
+                .one()
+            )
+        transition(original["status"], "unsplit")
+    before = await item_view(session, original)
+    lines = []
+    if action == "split":
+        # Lines of an earlier split that sync undid: removed ones go; any the
+        # owner kept as entries stay, and new lines number after them.
+        earlier = await local_lines(session, row)
+        gone = [x["id"] for x in earlier if x["status"] == "removed"]
+        if gone:
+            await session.execute(st.staged.delete().where(st.staged.c.id.in_(gone)))
+        start = 1 + max(
+            (
+                int(x["source_ref"].rsplit(SPLIT_MARK, 1)[1])
+                for x in earlier
+                if x["status"] != "removed"
+            ),
+            default=0,
+        )
+        for n, amount in enumerate(amounts, start=start):
+            ref = f"{row['source_ref']}{SPLIT_MARK}{n}"
+            line = (
+                (
+                    await session.execute(
+                        insert(st.staged)
+                        .values(
+                            entity_id=row["entity_id"],
+                            source_id=row["source_id"],
+                            source_ref=ref,
+                            parent_ref=row["source_ref"],
+                            financial_date=row["financial_date"],
+                            latest={
+                                **latest,
+                                "source_ref": ref,
+                                "parent_ref": row["source_ref"],
+                                "amount": str(amount),
+                            },
+                            note=row["note"],
+                            noted_at=row["noted_at"],
+                        )
+                        .returning(st.staged)
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            lines.append(line)
+        # Its proposal was for the whole amount.
+        values = {"status": "split", "rejection": None, **NO_PROPOSAL}
+    else:
+        current = await local_lines(session, original)
+        if any(line["status"] in {"recorded", "conflict"} for line in current):
+            raise InboxRejectionError(
+                "split_recorded", "A line is recorded. Undo it first, then unsplit."
+            )
+        for line in current:
+            await audit(st.staged, line["uuid"], dict(line), None)
+        await session.execute(
+            st.staged.delete().where(st.staged.c.id.in_([x["id"] for x in current]))
+        )
+        values = {"status": "waiting"}
+    record = (
+        (
+            await session.execute(
+                update(st.staged)
+                .where(st.staged.c.id == original["id"])
+                .values(**values, revision=original["revision"] + 1)
+                .returning(st.staged)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    after = await item_view(session, record)
+    await audit(st.staged, record["uuid"], before, after, action=f"inbox_{action}")
+    views = [await item_view(session, line) for line in lines]
+    for line, view in zip(lines, views, strict=True):
+        await audit(st.staged, line["uuid"], None, view, action=f"inbox_{action}")
+    return {**after, "lines": views}
 
 
 async def check_references(session, entity_id, proposal):
@@ -1274,6 +1416,12 @@ async def sync(session, token, entity_uuid, source_uuid, source: TransactionSour
                     revision=target["revision"] + 1,
                 )
             )
+            if target["status"] == "split" and status != "split":
+                # Its lines no longer match the source (TDD 30): unrecorded
+                # ones go, recorded ones become conflicts.
+                for line in children.get(target["source_ref"], []):
+                    if is_local_line(line) and not line["latest"]["deleted"]:
+                        await apply(line, {**line["latest"], "deleted": True}, True)
 
         for item in inputs:
             if (

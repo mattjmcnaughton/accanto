@@ -64,6 +64,27 @@ export const SplitLines: Story = {
   play: () => press(...Array(11).fill("j")),
 };
 
+/** S opens the split editor on the current item; it shows what is left to split. */
+export const SplitEditor: Story = {
+  play: async ({ canvas }) => {
+    await canvas.findByText("One charge, several entries");
+    await press("S");
+    await userEvent.keyboard("40");
+  },
+};
+
+/** A split made in Accanto: two lines under their parent row, which offers Unsplit. */
+export const SplitInAccanto: Story = {
+  play: async ({ canvas }) => {
+    await canvas.findByText("One charge, several entries");
+    await press("S");
+    await userEvent.keyboard("40");
+    await userEvent.tab();
+    await userEvent.keyboard("6.50");
+    await userEvent.keyboard("{Enter}");
+  },
+};
+
 /** A recorded item YNAB later deleted: Enter offers keep or delete, and nothing else changes. */
 export const Conflict: Story = {
   play: () => press(...Array(25).fill("j"), "{Enter}"),
