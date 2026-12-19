@@ -127,6 +127,9 @@ def test_each_category_maps_to_its_existing_command():
         "note": "Example Outfitters · Return",
         "purchase_id": LINE,
     }
+    # The owner's date replaces the source's, for refunds as for entries.
+    moved = Completion(refund_of=LINE, financial_date=date(2026, 12, 1))
+    assert command_for(IN, moved).fields["date"] == "2026-12-01"
 
 
 @pytest.mark.parametrize(
@@ -150,6 +153,7 @@ def test_incomplete_or_contradictory_completions_are_rejected(facts, completion,
     "completion",
     [
         Completion(skip=True, category="spending"),
+        Completion(skip=True, financial_date=date(2026, 12, 1)),
         Completion(refund_of=LINE, category="spending"),
         Completion(assignment=LINE),
         Completion(category="saving", assignment="unassigned"),

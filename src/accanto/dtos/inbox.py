@@ -55,10 +55,20 @@ class BulkProposalInput(Input):
     proposals: list[BulkProposal] = Field(min_length=1, max_length=200)
 
 
+class RecordCompletion(CompletionInput):
+    """The owner's choices at record time; only these may move the entry's date."""
+
+    financial_date: date | None = Field(
+        default=None,
+        description="The entry's financial date, which decides the month it counts "
+        "toward. Omit to keep the source transaction's date.",
+    )
+
+
 class RecordInput(Input):
     expected_revision: int = Field(ge=1)
     # Omit to record from the stored proposal.
-    completion: CompletionInput | None = None
+    completion: RecordCompletion | None = None
 
 
 class BulkRecordItem(RecordInput):

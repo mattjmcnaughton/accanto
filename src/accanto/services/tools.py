@@ -1198,7 +1198,7 @@ def build_record(args: t.RecordItems):
         raise RejectionError("invalid_record", "Apply one inbox item at a time.", 422)
     item = args.items[0]
     completion = (
-        inbox.Completion(**item.completion.model_dump(mode="json"))
+        inbox.completion_of(item.completion.model_dump(mode="json"))
         if item.completion
         else None
     )

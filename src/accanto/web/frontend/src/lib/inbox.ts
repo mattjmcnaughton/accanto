@@ -14,6 +14,7 @@ import type { Activity } from "./monthly";
 export type LinkedEntry = Pick<
   Activity,
   | "uuid"
+  | "financial_date"
   | "category"
   | "refund_of"
   | "funding_goal_id"
@@ -55,6 +56,8 @@ export interface Completion {
   skip?: boolean;
   /** Tag ids for the entry; a refund carries its purchase's tags instead. */
   tag_ids?: UUID[];
+  /** The owner's financial date for the entry, recorded instead of the source's. Never proposed. */
+  financial_date?: IsoDate | null;
 }
 /** Only the completion fields, so a draft copied from a proposal drops its rationale. */
 const completionOf = ({
@@ -64,6 +67,7 @@ const completionOf = ({
   refund_of,
   skip,
   tag_ids,
+  financial_date,
 }: Completion): Completion => ({
   category,
   assignment,
@@ -71,6 +75,7 @@ const completionOf = ({
   refund_of,
   skip,
   tag_ids,
+  financial_date,
 });
 export interface Proposal extends Completion {
   rationale: string;

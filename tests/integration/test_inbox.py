@@ -876,6 +876,57 @@ async def scenario():
         assert detail["actual"]["spending_recorded"] == "682.00"  # 640 + 90 - 48
         assert detail["inbox_waiting"] == 2
 
+        # The owner's financial date moves the entry to another month; the
+        # item keeps YNAB's date. Proposals and ignores never carry one.
+        coffee = await item("t-coffee")
+        proposed_date = await command(
+            "PUT",
+            f"/inbox/{coffee['id']}/proposal",
+            {
+                "expected_revision": coffee["revision"],
+                "category": "spending",
+                "financial_date": "2026-12-01",
+            },
+        )
+        assert proposed_date.status_code == 422
+        skipped_date = await command(
+            "POST",
+            f"/inbox/{coffee['id']}/record",
+            {
+                "expected_revision": coffee["revision"],
+                "completion": {"skip": True, "financial_date": "2026-12-01"},
+            },
+        )
+        assert skipped_date.json()["detail"]["code"] == "invalid_proposal"
+        coffee = await item("t-coffee")
+        dated = await command(
+            "POST",
+            f"/inbox/{coffee['id']}/record",
+            {
+                "expected_revision": coffee["revision"],
+                "completion": {"category": "spending", "financial_date": "2026-12-01"},
+            },
+        )
+        assert dated.status_code == 200, dated.text
+        dated_id = dated.json()["entry"]["uuid"]
+        assert dated.json()["entry"]["financial_date"] == "2026-12-01"
+        assert dated.json()["item"]["financial_date"] == "2026-11-04"
+        linked = (await client.get(prefix + "/inbox/linked-entries")).json()
+        dates = {row["uuid"]: row["financial_date"] for row in linked["entries"]}
+        assert dates[dated_id] == "2026-12-01"
+        november = (await client.get(prefix + "/reviews/2026-11-01")).json()
+        assert november["actual"]["spending_recorded"] == "682.00"
+        december = (
+            await client.get(prefix + "/activity/page", params={"month": "2026-12-01"})
+        ).json()
+        assert [e["uuid"] for e in december["entries"]] == [dated_id]
+        undone = await command(
+            "POST",
+            f"/inbox/{coffee['id']}/undo",
+            {"expected_revision": dated.json()["item"]["revision"]},
+        )
+        assert undone.status_code == 200, undone.text
+
         # F7 default: a deletion after recording flags a conflict, never edits.
         fake.delete("t-repair")
         fake.delete("t-return2")

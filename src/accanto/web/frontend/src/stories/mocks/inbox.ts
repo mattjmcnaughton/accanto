@@ -478,7 +478,7 @@ export function inboxApi(
     const recorded: Activity = {
       ...entry(
         uuid,
-        it.financial_date,
+        c.financial_date ?? it.financial_date,
         Math.abs(amount).toFixed(2),
         [it.payee, it.memo, it.note].filter(Boolean).join(" · "),
       ),

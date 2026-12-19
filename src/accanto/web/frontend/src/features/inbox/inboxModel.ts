@@ -93,6 +93,11 @@ export function effective(it: StagedTransaction, draft?: Completion): Completion
   return draft ?? it.proposal ?? noProposal;
 }
 
+/** The entry's financial date when the owner moved it off the source's date, else null. */
+export function movedDate(it: StagedTransaction, c: Completion): string | null {
+  return c.financial_date && c.financial_date !== it.financial_date ? c.financial_date : null;
+}
+
 /** Why Enter cannot record this completion yet, mirroring the server's record command. */
 export function precheck(it: StagedTransaction, c: Completion): string | null {
   const inflow = isInflow(it);

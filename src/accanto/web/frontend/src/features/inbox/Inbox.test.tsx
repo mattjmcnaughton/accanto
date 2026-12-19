@@ -414,6 +414,88 @@ it("adds tags with t and records them with the item", async () => {
   });
 });
 
+it("shows each row's day, records the owner's financial date, and marks dates moved off YNAB's", async () => {
+  vi.mocked(inbox.linkedEntries).mockRestore();
+  const writes: unknown[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const url = String(path);
+    if (init?.method === "POST") {
+      writes.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ item: {}, entry: {} }));
+    }
+    if (url.endsWith("/inbox"))
+      return new Response(
+        JSON.stringify([
+          item({}),
+          item({
+            id: "i2",
+            source_ref: "tx-2",
+            payee: "Sample Market",
+            financial_date: "2026-11-28",
+            status: "recorded",
+            actual_entry_id: "entry-2",
+          }),
+        ]),
+      );
+    if (url.endsWith("/inbox/linked-entries"))
+      return new Response(
+        JSON.stringify({
+          purchases: [],
+          entries: [{ uuid: "entry-2", financial_date: "2026-12-01", category: "spending" }],
+        }),
+      );
+    return new Response("[]");
+  });
+  render(
+    <Inbox
+      entity={session.entities[0]}
+      concealed={false}
+      busy={false}
+      refresh={0}
+      guard={() => true}
+      dirty={() => {}}
+      save={() => {}}
+      credentials={async () => session}
+    />,
+  );
+  await screen.findByText("Example Coffee Cart", { selector: ".ix-d-t" });
+  const row = () => document.getElementById("ix-i1") as HTMLElement;
+  expect(row().querySelector("small")?.textContent).toMatch(/^Monday, Nov 9 · /);
+  expect(row().textContent).not.toMatch(/Moved to/);
+  fireEvent.keyDown(document.body, { key: "3" });
+  fireEvent.keyDown(document.body, { key: "d" });
+  const date = screen.getByLabelText("Financial date") as HTMLInputElement;
+  expect(document.activeElement).toBe(date);
+  expect(date.value).toBe("2026-11-09");
+  fireEvent.change(date, { target: { value: "2026-12-01" } });
+  expect(row().textContent).toMatch(/Moved to Dec 1/);
+  expect(
+    screen.getByText(/Counts toward December 2026. YNAB's date is Nov 9, 2026./),
+  ).toBeDefined();
+  // Back to YNAB's date, then the owner's date again: only a moved date is sent.
+  fireEvent.click(screen.getByRole("button", { name: "Use YNAB's date" }));
+  expect(row().textContent).not.toMatch(/Moved to/);
+  fireEvent.change(date, { target: { value: "2026-12-01" } });
+  fireEvent.keyDown(date, { key: "Enter" });
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toEqual({
+    expected_revision: 3,
+    completion: {
+      category: "spending",
+      assignment: null,
+      funding: "income",
+      financial_date: "2026-12-01",
+    },
+  });
+  // A recorded entry dated off YNAB's date says so on its row and in its detail.
+  fireEvent.click(screen.getByRole("button", { name: /^Recorded/ }));
+  const recorded = await waitFor(() => document.getElementById("ix-i2") as HTMLElement);
+  expect(recorded.querySelector("small")?.textContent).toMatch(/^Saturday, Nov 28 · /);
+  expect(recorded.textContent).toMatch(/Moved to Dec 1/);
+  expect(await screen.findByText("Recorded instead of YNAB's date, Nov 28, 2026.")).toBeDefined();
+});
+
 it("assigns guilt-free spending to a subcategory with a, and records Unassigned without one", async () => {
   const writes: Array<{ path: string; body: unknown }> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
