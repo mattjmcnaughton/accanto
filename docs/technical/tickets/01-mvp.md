@@ -79,6 +79,10 @@ alone, a claimed pass without artifacts, or an agent's confidence.
 - Unknown actuals remain unknown. Category adjustments do not invent item-level
   completeness. Retain attempted input on failed writes and support deliberate
   reconciliation against current revisions without silently overwriting it.
+- A ticket that adds a concept or workflow is done only when agents can read it and
+  take each owner action through catalog tools (in-app agent and MCP), with writes
+  following the Agent mode, or its TDD records why it stays browser-only.
+  `tests/unit/test_tool_catalog.py` fails for an API resource with neither.
 - Production browser workflows use the same services as direct API and MCP. Include
   loading/error/empty states, accessible labels, keyboard use and 320–390px layouts.
   The standalone prototype is a preserved reference, not production authority.
