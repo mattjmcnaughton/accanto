@@ -783,7 +783,12 @@ def test_agent_journey(tmp_path):
             f"document.querySelectorAll({side!r})[1]"
             ".querySelector('[aria-current=true]') !== null"
         )
-        idle()
+        # The row is current at once; its transcript arrives after several requests, and
+        # no request is in flight between them, so idle() alone can return too early.
+        until(
+            "(document.querySelector('.agent .agent-msg.owner')?.textContent ?? '')"
+            f".replace(/\\s+/g, ' ').trim().startsWith({older.rstrip('…')!r})"
+        )
         assert " ".join(text(".agent .agent-msg.owner").split()).startswith(
             older.rstrip("…")
         )
