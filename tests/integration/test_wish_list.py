@@ -85,6 +85,7 @@ async def scenario():
             "groups": [],
             "items": [],
             "promoted": [],
+            "purchased": [],
             "total": "0.00",
         }
         watches = (
@@ -268,6 +269,113 @@ async def scenario():
         listing = await wishes()
         assert [i["overall_rank"] for i in listing["items"]] == [1, 2, 3, 4]
 
+        # Marking purchased takes an item out of the rank and records no money.
+        espresso = next(i for i in listing["items"] if i["name"] == "Espresso machine")
+        chrono = next(i for i in listing["items"] if i["name"] == "Chronograph")
+        item = f"/wish-list/items/{espresso['uuid']}"
+        bought = await send(
+            "POST",
+            item + "/purchase",
+            {"purchased_on": "2026-12-01", "expected_revision": espresso["revision"]},
+        )
+        assert bought.status_code == 200, bought.text
+        assert (bought.json()["purchased_on"], bought.json()["overall_rank"]) == (
+            "2026-12-01",
+            None,
+        )
+        listing = await wishes()
+        assert names(listing) == ["Road bike", "Chronograph", "Chef's knife"]
+        assert [i["overall_rank"] for i in listing["items"]] == [1, 2, 3]
+        assert listing["total"] == "3780.00"
+        assert [i["name"] for i in listing["purchased"]] == ["Espresso machine"]
+        future = await send(
+            "POST",
+            f"/wish-list/items/{chrono['uuid']}/purchase",
+            {"purchased_on": "2999-01-01", "expected_revision": chrono["revision"]},
+        )
+        assert future.status_code == 422
+        early = await send(
+            "POST", f"/wish-list/items/{chrono['uuid']}/reflections", {"body": "Hm"}
+        )
+        assert early.json()["detail"]["code"] == "wish_list_item_not_purchased"
+
+        # Reflections are free-form notes added at any time after the purchase.
+        note = await send("POST", item + "/reflections", {"body": " Use it daily. "})
+        assert note.status_code == 200, note.text
+        reflection = note.json()
+        assert reflection["body"] == "Use it daily."
+        revision = bought.json()["revision"]
+        refused = await send(
+            "POST",
+            item + "/purchase",
+            {"purchased_on": None, "expected_revision": revision},
+        )
+        assert refused.json()["detail"]["code"] == "wish_list_item_has_reflections"
+        locked = await send(
+            "POST", item + "/rank", {"overall_rank": 1, "expected_revision": revision}
+        )
+        assert locked.json()["detail"]["code"] == "wish_list_item_purchased"
+        edited = await send(
+            "PUT",
+            f"/wish-list/reflections/{reflection['uuid']}",
+            {"body": "Worth it.", "expected_revision": 1},
+        )
+        assert edited.status_code == 200, edited.text
+        stale = await send(
+            "PUT",
+            f"/wish-list/reflections/{reflection['uuid']}",
+            {"body": "Again", "expected_revision": 1},
+        )
+        assert stale.status_code == 409
+        listing = await wishes()
+        assert [r["body"] for r in listing["purchased"][0]["reflections"]] == [
+            "Worth it."
+        ]
+
+        # A promoted item can be bought too; undoing puts it back in Promoted.
+        dive_now = listing["promoted"][0]
+        bought = await send(
+            "POST",
+            f"/wish-list/items/{dive_now['uuid']}/purchase",
+            {"purchased_on": "2026-12-20", "expected_revision": dive_now["revision"]},
+        )
+        assert bought.status_code == 200, bought.text
+        listing = await wishes()
+        assert listing["promoted"] == []
+        assert [i["name"] for i in listing["purchased"]] == [
+            "Dive watch",
+            "Espresso machine",
+        ]
+        assert listing["purchased"][0]["saving_goal"]["name"] == "Dive watch"
+        undone = await send(
+            "POST",
+            f"/wish-list/items/{dive_now['uuid']}/purchase",
+            {"purchased_on": None, "expected_revision": bought.json()["revision"]},
+        )
+        assert undone.status_code == 200, undone.text
+        assert [i["name"] for i in (await wishes())["promoted"]] == ["Dive watch"]
+
+        # Without reflections an open item's purchase undoes to the bottom.
+        await send(
+            "DELETE",
+            f"/wish-list/reflections/{reflection['uuid']}",
+            {"expected_revision": 2},
+        )
+        undone = await send(
+            "POST",
+            item + "/purchase",
+            {"purchased_on": None, "expected_revision": revision},
+        )
+        assert undone.status_code == 200, undone.text
+        assert undone.json()["overall_rank"] == 4
+        again = await send(
+            "POST",
+            item + "/purchase",
+            {"purchased_on": "2026-12-02", "expected_revision": revision + 1},
+        )
+        assert again.status_code == 200, again.text
+        await send("POST", item + "/reflections", {"body": "Still glad."})
+
         # Another Entity's item or group is unreachable.
         foreign = await send(
             "POST",
@@ -290,7 +398,7 @@ async def scenario():
                 },
             )
         body, large = await counted_get(client, engine, prefix + "/wish-list")
-        assert len(body["items"]) == 24
+        assert len(body["items"]) == 23
         assert large == small
 
     mcp = ToolContext(sessions, actor.acting_as("mcp"))
@@ -323,4 +431,18 @@ async def scenario():
         "save_wish_list_item", {"values": {"name": "Pilot watch", "cost": "620"}}
     )
     assert drafted.status == "pending"
+    purchased = listed["purchased"][0]
+    assert purchased["name"] == {"untrusted": "Espresso machine"}
+    assert purchased["reflections"][0]["body"] == {"untrusted": "Still glad."}
+    road = listed["items"][0]
+    marked = await call(
+        "mark_wish_list_purchased",
+        {"id": road["id"], "purchased_on": "2026-12-03", "expected_revision": 2},
+    )
+    assert marked.status == "pending"
+    noted = await call(
+        "save_wish_list_reflection",
+        {"item_id": purchased["id"], "values": {"body": "Good buy."}},
+    )
+    assert noted.status == "pending"
     await engine.dispose()

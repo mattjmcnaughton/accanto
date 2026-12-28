@@ -13,6 +13,7 @@ import {
   type WishList as WishListData,
   type WishListGroup,
   type WishListItem,
+  type WishListReflection,
   wishList as api,
 } from "../../lib/wishList";
 import { Dialog, Empty, Field, Head, Icon, Meter, Skeleton, Tip } from "../../ui";
@@ -24,6 +25,8 @@ type Open =
   | { kind: "item"; item?: WishListItem; groupId: string | null }
   | { kind: "group"; group?: WishListGroup }
   | { kind: "promote"; item: WishListItem }
+  | { kind: "purchase"; item: WishListItem }
+  | { kind: "reflect"; item: WishListItem; reflection?: WishListReflection }
   | null;
 
 const cents = (value: string) => decimalToCents(value) ?? 0;
@@ -32,6 +35,7 @@ const cents = (value: string) => decimalToCents(value) ?? 0;
  * The Wish list (TDD 31): things the owner wants but has not committed money to, ranked once
  * across the list. A group shows the same order filtered to its items; moving an item inside a
  * group trades overall places with the group item it passes. Promotion makes a saving goal.
+ * Marking an item bought moves it to Purchased, where the owner keeps free-form reflections.
  */
 export function WishList(p: ScreenProps & { openSavings: () => void }) {
   const [reload, setReload] = useState(0);
@@ -108,6 +112,14 @@ export function WishList(p: ScreenProps & { openSavings: () => void }) {
             <Icon name="down" />
           </button>
         </span>
+        <button
+          type="button"
+          className="btn sm quiet"
+          disabled={p.busy}
+          onClick={() => setOpen({ kind: "purchase", item })}
+        >
+          Bought it<span className="sr-only"> {item.name}</span>
+        </button>
         <button
           type="button"
           className="btn sm"
@@ -255,7 +267,7 @@ export function WishList(p: ScreenProps & { openSavings: () => void }) {
         </div>
       )}
 
-      {data && (data.items.length > 0 || data.promoted.length > 0) && (
+      {data && (data.items.length > 0 || data.promoted.length > 0 || data.purchased.length > 0) && (
         <div className="card pad wl-summary">
           <div>
             <span className="cap">Wish list total</span>
@@ -281,7 +293,11 @@ export function WishList(p: ScreenProps & { openSavings: () => void }) {
 
       {data && items.length === 0 && (
         <Empty
-          title={data.promoted.length ? "Everything is promoted" : "Nothing on your wish list"}
+          title={
+            data.promoted.length || data.purchased.length
+              ? "Nothing left to rank"
+              : "Nothing on your wish list"
+          }
           action={
             <button
               type="button"
@@ -335,10 +351,85 @@ export function WishList(p: ScreenProps & { openSavings: () => void }) {
                     <button type="button" className="btn sm" onClick={p.openSavings}>
                       Open in Savings
                     </button>
+                    <button
+                      type="button"
+                      className="btn sm quiet"
+                      disabled={p.busy}
+                      onClick={() => setOpen({ kind: "purchase", item })}
+                    >
+                      Bought it<span className="sr-only"> {item.name}</span>
+                    </button>
                   </div>
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {data && data.purchased.length > 0 && (
+        <section aria-label="Purchased">
+          <div className="h2">
+            <h2>Purchased</h2>
+            <span>Was it worth it? Add a reflection whenever you like.</span>
+          </div>
+          <div className="wl-purchased">
+            {data.purchased.map((item) => (
+              <article key={item.uuid} className="card pad wl-bought" aria-label={item.name}>
+                <div className="wl-promoted-top">
+                  <span className="t">
+                    <b>{item.name}</b>
+                    <small className="cap">
+                      Bought {fmtDate(item.purchased_on ?? "")} ·{" "}
+                      {item.saving_goal
+                        ? `saved for in ${item.saving_goal.saving_account_name}`
+                        : groupName(item.wish_list_group_id)}
+                    </small>
+                  </span>
+                  <span className="a">{formatMoney(item.saving_goal?.target ?? item.cost)}</span>
+                </div>
+                {item.reflections.length > 0 ? (
+                  <ul className="wl-reflections">
+                    {item.reflections.map((r) => (
+                      <li key={r.uuid}>
+                        <p>{r.body}</p>
+                        <span className="cap">
+                          {fmtDate(r.created_at.slice(0, 10))}
+                          <button
+                            type="button"
+                            className="btn sm quiet"
+                            disabled={p.busy}
+                            onClick={() => setOpen({ kind: "reflect", item, reflection: r })}
+                          >
+                            Edit<span className="sr-only"> reflection</span>
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="note">No reflections yet.</p>
+                )}
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={p.busy}
+                    onClick={() => setOpen({ kind: "reflect", item })}
+                  >
+                    Add reflection<span className="sr-only"> on {item.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm quiet"
+                    disabled={p.busy}
+                    onClick={() => setOpen({ kind: "purchase", item })}
+                  >
+                    Edit purchase<span className="sr-only"> of {item.name}</span>
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       )}
@@ -362,6 +453,17 @@ export function WishList(p: ScreenProps & { openSavings: () => void }) {
           accounts={activeAccounts}
           loading={accounts.kind === "loading"}
           openSavings={p.openSavings}
+          close={() => setOpen(null)}
+        />
+      )}
+      {open?.kind === "purchase" && (
+        <PurchaseDialog p={p} item={open.item} close={() => setOpen(null)} />
+      )}
+      {open?.kind === "reflect" && (
+        <ReflectionDialog
+          p={p}
+          item={open.item}
+          reflection={open.reflection}
           close={() => setOpen(null)}
         />
       )}
@@ -630,6 +732,134 @@ function PromoteDialog({
           </button>
           <button type="submit" className="btn pri" disabled={p.busy || !ready}>
             Promote to saving goal
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function PurchaseDialog({
+  p,
+  item,
+  close,
+}: {
+  p: ScreenProps;
+  item: WishListItem;
+  close: () => void;
+}) {
+  const today = p.entity.today;
+  const [date, setDate] = useState(item.purchased_on ?? today);
+  const ready = date !== "" && date <= today;
+  const bought = item.purchased_on !== null;
+  return (
+    <Dialog
+      title={bought ? `Edit purchase of ${item.name}` : `Bought ${item.name}?`}
+      onClose={close}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) p.save(api.purchase(p.entity.id, item, date), close);
+        }}
+      >
+        <fieldset className="dlg-b" disabled={p.busy}>
+          <Field label="Purchase date" hint="Today or earlier">
+            <input
+              className="input"
+              type="date"
+              value={date}
+              max={today}
+              aria-invalid={!ready}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </Field>
+          <p className="note">
+            {bought
+              ? item.reflections.length
+                ? "Delete its reflections before undoing the purchase."
+                : item.saving_goal
+                  ? "Undoing moves it back to Promoted to savings."
+                  : "Undoing puts it back at the bottom of the overall rank."
+              : "It leaves the ranking and moves to Purchased. This records no spending: the money moves wherever you actually paid from."}
+          </p>
+        </fieldset>
+        <div className="dlg-f">
+          {bought && (
+            <button
+              type="button"
+              className="btn quiet danger wl-left"
+              disabled={p.busy || item.reflections.length > 0}
+              onClick={() => p.save(api.purchase(p.entity.id, item, null), close)}
+            >
+              Undo purchase
+            </button>
+          )}
+          <button type="button" className="btn" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className="btn pri" disabled={p.busy || !ready}>
+            {bought ? "Save date" : "Mark bought"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function ReflectionDialog({
+  p,
+  item,
+  reflection,
+  close,
+}: {
+  p: ScreenProps;
+  item: WishListItem;
+  reflection?: WishListReflection;
+  close: () => void;
+}) {
+  const [body, setBody] = useState(reflection?.body ?? "");
+  const ready = body.trim() !== "";
+  return (
+    <Dialog title={`Reflection on ${item.name}`} onClose={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ready) return;
+          p.save(
+            reflection
+              ? api.editReflection(p.entity.id, reflection, body.trim())
+              : api.addReflection(p.entity.id, item, body.trim()),
+            close,
+          );
+        }}
+      >
+        <fieldset className="dlg-b" disabled={p.busy}>
+          <Field label="Your reflection" hint="Was it worth it? How do you use it?">
+            <textarea
+              rows={5}
+              maxLength={4000}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </Field>
+        </fieldset>
+        <div className="dlg-f">
+          {reflection && (
+            <button
+              type="button"
+              className="btn quiet danger wl-left"
+              disabled={p.busy}
+              onClick={() => p.save(api.deleteReflection(p.entity.id, reflection), close)}
+            >
+              Delete reflection
+            </button>
+          )}
+          <button type="button" className="btn" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className="btn pri" disabled={p.busy || !ready}>
+            {reflection ? "Save reflection" : "Add reflection"}
           </button>
         </div>
       </form>

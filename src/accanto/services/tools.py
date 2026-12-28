@@ -1428,6 +1428,41 @@ def build_promote_wish_list_item(args: t.PromoteWishListItem):
     )
 
 
+def build_mark_wish_list_purchased(args: t.MarkWishListPurchased):
+    payload = args.model_dump(mode="json", exclude={"id"})
+    shown = (
+        "Undo a wish list purchase"
+        if args.purchased_on is None
+        else f"Mark a wish list item purchased on {args.purchased_on.isoformat()}"
+    )
+    return Command("purchase_wish_list_item", payload, args.id), shown
+
+
+def build_wish_list_reflection(args: t.SaveWishListReflection):
+    if args.id:
+        _kind_of(args.values, t.WishListReflectionEdit, "edit (with expected_revision)")
+        return (
+            Command("edit_wish_list_reflection", _json(args.values), args.id),
+            "Edit a wish list reflection",
+        )
+    _kind_of(args.values, t.WishListReflectionInput, "create")
+    return (
+        Command("create_wish_list_reflection", _json(args.values), args.item_id),
+        "Add a reflection to a purchased wish list item",
+    )
+
+
+def build_delete_wish_list_reflection(args: t.DeleteRecord):
+    return (
+        Command(
+            "delete_wish_list_reflection",
+            {"expected_revision": args.expected_revision},
+            args.id,
+        ),
+        "Delete a wish list reflection",
+    )
+
+
 def build_delete_tag(args: t.DeleteTag):
     return (
         Command("delete_tag", {"expected_revision": args.expected_revision}, args.id),
@@ -1915,8 +1950,9 @@ CATALOG: tuple[CatalogTool, ...] = (
     _read(
         "list_wish_list",
         "The wish list: groups, open items most wanted first with cost, overall "
-        "and group rank, and items promoted to saving goals with the goal's "
-        "progress. Costs are estimates, not money; the total counts nowhere else.",
+        "and group rank, items promoted to saving goals with the goal's progress, "
+        "and purchased items with their date and reflections. Costs are "
+        "estimates, not money; the total counts nowhere else.",
         t.NoInput,
         t.WishListInfo,
         list_wish_list,
@@ -2458,6 +2494,28 @@ CATALOG: tuple[CatalogTool, ...] = (
         "target date. It moves no money and leaves the ranking.",
         t.PromoteWishListItem,
         build_promote_wish_list_item,
+    ),
+    _write(
+        "mark_wish_list_purchased",
+        "Mark an open or promoted wish list item purchased on a date (today or "
+        "earlier), change that date, or undo with null. Records no spending: the "
+        "purchase itself is recorded as activity.",
+        t.MarkWishListPurchased,
+        build_mark_wish_list_purchased,
+    ),
+    _write(
+        "save_wish_list_reflection",
+        "Add a free-form reflection to a purchased wish list item (item_id), such "
+        "as whether it was worth it, or edit one (id).",
+        t.SaveWishListReflection,
+        build_wish_list_reflection,
+    ),
+    _write(
+        "delete_wish_list_reflection",
+        "Delete a wish list reflection.",
+        t.DeleteRecord,
+        build_delete_wish_list_reflection,
+        "delete",
     ),
     _write(
         "save_routine",

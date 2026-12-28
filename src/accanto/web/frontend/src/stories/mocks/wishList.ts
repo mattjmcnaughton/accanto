@@ -1,6 +1,7 @@
 /**
- * A synthetic Wish list: Watches and Kitchen groups, seven open items and one item promoted to
- * a goal in the fixture "Fixture reserve" account. Every name and amount is invented.
+ * A synthetic Wish list: Watches and Kitchen groups, seven open items, one item promoted to a
+ * goal in the fixture "Fixture reserve" account and two purchased items, one with reflections.
+ * Every name and amount is invented.
  */
 import type { WishList, WishListItem } from "../../lib/wishList";
 
@@ -30,6 +31,8 @@ export function wishListRead(): WishList {
       group_rank: seen.get(group) ?? 1,
       saving_goal: null,
       promoted_at: null,
+      purchased_on: null,
+      reflections: [],
       revision: 1,
     };
   });
@@ -60,7 +63,52 @@ export function wishListRead(): WishList {
           completed: false,
         },
         promoted_at: "2026-11-02T15:00:00+00:00",
+        purchased_on: null,
+        reflections: [],
         revision: 2,
+      },
+    ],
+    purchased: [
+      {
+        uuid: "7a2e4b10-3c5d-4e6f-8a9b-000000000098",
+        name: "Cast iron pan",
+        cost: "95.00",
+        wish_list_group_id: KITCHEN,
+        note: null,
+        overall_rank: null,
+        group_rank: null,
+        saving_goal: null,
+        promoted_at: null,
+        purchased_on: "2026-11-06",
+        reflections: [],
+        revision: 2,
+      },
+      {
+        uuid: "7a2e4b10-3c5d-4e6f-8a9b-000000000097",
+        name: "Pilot watch",
+        cost: "520.00",
+        wish_list_group_id: WATCHES,
+        note: null,
+        overall_rank: null,
+        group_rank: null,
+        saving_goal: null,
+        promoted_at: null,
+        purchased_on: "2026-08-14",
+        reflections: [
+          {
+            uuid: "c3d9a7e2-58b1-4f0a-9e6d-000000000001",
+            body: "Wear it most days. The strap was worth upgrading.",
+            created_at: "2026-09-20T18:00:00+00:00",
+            revision: 1,
+          },
+          {
+            uuid: "c3d9a7e2-58b1-4f0a-9e6d-000000000002",
+            body: "Still glad I waited for this one instead of the cheaper model.",
+            created_at: "2026-11-15T18:00:00+00:00",
+            revision: 1,
+          },
+        ],
+        revision: 4,
       },
     ],
     total: "6030.00",

@@ -34,14 +34,26 @@ export interface WishListItem {
   group_rank: number | null;
   saving_goal: PromotedGoal | null;
   promoted_at: string | null;
+  /** Set once bought; a purchased item leaves the rank and the promoted list. */
+  purchased_on: string | null;
+  /** Free-form notes, oldest first; only purchased items have them. */
+  reflections: WishListReflection[];
+  revision: number;
+}
+export interface WishListReflection {
+  uuid: UUID;
+  body: string;
+  created_at: string;
   revision: number;
 }
 export interface WishList {
   groups: WishListGroup[];
   /** Open items, most wanted first. */
   items: WishListItem[];
-  /** Newest promotion first. */
+  /** Promoted and not yet bought, newest promotion first. */
   promoted: WishListItem[];
+  /** Newest purchase first. */
+  purchased: WishListItem[];
   /** Open items' costs, counted nowhere else. */
   total: string;
 }
@@ -60,6 +72,8 @@ export interface PromotionBody {
 
 const root = (entityId: UUID) => `/api/entities/${encodeURIComponent(entityId)}/wish-list`;
 const item = (entityId: UUID, id: UUID) => `${root(entityId)}/items/${encodeURIComponent(id)}`;
+const reflection = (entityId: UUID, id: UUID) =>
+  `${root(entityId)}/reflections/${encodeURIComponent(id)}`;
 const group = (entityId: UUID, id: UUID) => `${root(entityId)}/groups/${encodeURIComponent(id)}`;
 
 export const wishList = {
@@ -108,5 +122,38 @@ export const wishList = {
     method: "POST",
     path: `${item(entityId, i.uuid)}/promotion`,
     body: { ...body, expected_revision: i.revision },
+  }),
+  /** A date marks it bought or moves the date; null undoes the mark. */
+  purchase: (
+    entityId: UUID,
+    i: WishListItem,
+    purchasedOn: string | null,
+  ): WriteSpec<WishListItem> => ({
+    method: "POST",
+    path: `${item(entityId, i.uuid)}/purchase`,
+    body: { purchased_on: purchasedOn, expected_revision: i.revision },
+  }),
+  addReflection: (
+    entityId: UUID,
+    i: WishListItem,
+    body: string,
+  ): WriteSpec<WishListReflection> => ({
+    method: "POST",
+    path: `${item(entityId, i.uuid)}/reflections`,
+    body: { body },
+  }),
+  editReflection: (
+    entityId: UUID,
+    r: WishListReflection,
+    body: string,
+  ): WriteSpec<WishListReflection> => ({
+    method: "PUT",
+    path: reflection(entityId, r.uuid),
+    body: { body, expected_revision: r.revision },
+  }),
+  deleteReflection: (entityId: UUID, r: WishListReflection): WriteSpec<unknown> => ({
+    method: "DELETE",
+    path: reflection(entityId, r.uuid),
+    body: { expected_revision: r.revision },
   }),
 };

@@ -105,7 +105,7 @@ const resources = {
   wishList: {
     path: `${entity}/wish-list`,
     loaded: wishListRead(),
-    empty: { groups: [], items: [], promoted: [], total: "0.00" },
+    empty: { groups: [], items: [], promoted: [], purchased: [], total: "0.00" },
   },
   setup: {
     path: `${entity}/setup`,

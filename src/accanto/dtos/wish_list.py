@@ -94,6 +94,35 @@ class WishListPromotion(Input):
         return _positive(value)
 
 
+class WishListPurchase(Input):
+    """Mark an open or promoted item purchased, change its date, or undo with null."""
+
+    purchased_on: date | None = Field(
+        description="The day it was bought, today or earlier; null undoes the mark "
+        "(refused while it has reflections)."
+    )
+    expected_revision: int = Field(ge=1)
+
+
+class WishListReflectionInput(Input):
+    """A free-form note on a purchased item, such as whether it was worth it."""
+
+    body: str = Field(min_length=1, max_length=4000)
+    expected_revision: None = None
+
+
+class WishListReflectionEdit(Input):
+    body: str = Field(min_length=1, max_length=4000)
+    expected_revision: int = Field(ge=1)
+
+
+class WishListReflection(BaseModel):
+    uuid: UUID
+    body: str
+    created_at: str
+    revision: int
+
+
 class WishListGroup(BaseModel):
     uuid: UUID
     name: str
@@ -122,11 +151,16 @@ class WishListItem(BaseModel):
     group_rank: int | None = Field(description="Among its group's open items.")
     saving_goal: PromotedGoal | None = Field(description="Set once promoted.")
     promoted_at: str | None
+    purchased_on: date | None = None
+    reflections: list[WishListReflection] = []
     revision: int
 
 
 class WishList(BaseModel):
     groups: list[WishListGroup]
     items: list[WishListItem] = Field(description="Open items, in Overall rank.")
-    promoted: list[WishListItem] = Field(description="Newest promotion first.")
+    promoted: list[WishListItem] = Field(
+        description="Promoted and not yet purchased, newest promotion first."
+    )
+    purchased: list[WishListItem] = Field(description="Newest purchase first.")
     total: str = Field(description="Open items' costs. Counted nowhere else.")

@@ -70,3 +70,47 @@ it("promotes an item with its cost as the Saving target in a chosen account", as
     },
   });
 });
+
+it("marks an item bought on a past date, defaulting to today and refusing a future date", async () => {
+  const save = renderList();
+  fireEvent.click(await screen.findByRole("button", { name: "Bought it Dive watch" }));
+  const dialog = await screen.findByRole("dialog", { name: "Bought Dive watch?" });
+  const date = within(dialog).getByLabelText(/Purchase date/) as HTMLInputElement;
+  expect(date.value).toBe(entity.today);
+  const submit = within(dialog).getByRole("button", { name: "Mark bought" });
+  fireEvent.change(date, { target: { value: "2026-11-11" } });
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(date, { target: { value: "2026-11-01" } });
+  fireEvent.click(submit);
+  expect(save.mock.calls[0][0]).toMatchObject({
+    method: "POST",
+    path: `/api/entities/e/wish-list/items/${dive?.uuid}/purchase`,
+    body: { purchased_on: "2026-11-01", expected_revision: 1 },
+  });
+});
+
+it("keeps free-form reflections on purchased items and blocks undo while they exist", async () => {
+  const save = renderList();
+  const purchased = await screen.findByRole("region", { name: "Purchased" });
+  const pilot = within(purchased).getByRole("article", { name: "Pilot watch" });
+  expect(within(pilot).getByText(/strap was worth upgrading/)).toBeTruthy();
+  fireEvent.click(within(pilot).getByRole("button", { name: "Edit purchase of Pilot watch" }));
+  const dialog = await screen.findByRole("dialog", { name: "Edit purchase of Pilot watch" });
+  expect(
+    (within(dialog).getByRole("button", { name: "Undo purchase" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Add reflection on Cast iron pan" }));
+  const reflect = await screen.findByRole("dialog", { name: "Reflection on Cast iron pan" });
+  fireEvent.change(within(reflect).getByLabelText(/Your reflection/), {
+    target: { value: "  Use it every weekend.  " },
+  });
+  fireEvent.click(within(reflect).getByRole("button", { name: "Add reflection" }));
+  const pan = wishListRead().purchased.find((i) => i.name === "Cast iron pan");
+  expect(save.mock.calls[0][0]).toMatchObject({
+    method: "POST",
+    path: `/api/entities/e/wish-list/items/${pan?.uuid}/reflections`,
+    body: { body: "Use it every weekend." },
+  });
+});
