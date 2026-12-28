@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import type { BrowserSession, IsoDate, LoadState, UUID } from "../../lib/api";
 import { daysBetween, plural } from "../../lib/format";
 import { browserCall } from "../../lib/inbox";
@@ -19,6 +19,7 @@ import {
   describeCadence,
   linkMonth,
   ordinalDay,
+  queueSave,
   routines,
 } from "../../lib/routines";
 import { Empty, Field, Head, Icon, Wait } from "../../ui";
@@ -306,8 +307,6 @@ function Run(
   const [noting, setNoting] = useState<UUID | null>(null);
   const [skipping, setSkipping] = useState(false);
   const [skipNote, setSkipNote] = useState("");
-  // Ticks go out one at a time, so each reply is the occurrence after every earlier tick.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const occ: Occurrence | null = local ?? (loaded.kind === "ready" ? loaded.data : null);
   const today = p.entity.today;
 
@@ -315,14 +314,13 @@ function Run(
     const before = occ;
     setLocal(optimistic);
     setError("");
-    queue.current = queue.current.then(() =>
-      browserCall<Occurrence>(p.credentials, path, "PUT", body).then(
-        (saved) => setLocal(saved),
-        (issue: Error) => {
-          setLocal(before);
-          setError(`Not saved. ${issue.message}`);
-        },
-      ),
+    // Ticks go out one at a time, so each reply is the occurrence after every earlier tick.
+    queueSave(() => browserCall<Occurrence>(p.credentials, path, "PUT", body)).then(
+      (saved) => setLocal(saved),
+      (issue: Error) => {
+        setLocal(before);
+        setError(`Not saved. ${issue.message}`);
+      },
     );
   }
   function setStep(stepId: UUID, status: StepStatus | null, note?: string) {
