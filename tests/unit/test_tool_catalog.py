@@ -90,6 +90,9 @@ CATALOG_NAMES = [
     "delete_wish_list_item",
     "rank_wish_list_item",
     "promote_wish_list_item",
+    "mark_wish_list_purchased",
+    "save_wish_list_reflection",
+    "delete_wish_list_reflection",
     "save_routine",
 ]
 

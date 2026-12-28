@@ -4,6 +4,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -29,8 +30,9 @@ Index(
     "wish_list_group_name", groups.c.entity_id, func.lower(groups.c.name), unique=True
 )
 
-# An open item holds a position in the Overall rank; a promoted item instead links
-# the one saving goal Promotion created. Positions are 1..n with no gaps.
+# An open item holds a position in the Overall rank. A promoted item links the one
+# saving goal Promotion created, a purchased item has its purchase date, and
+# neither holds a position (an item may be both). Positions are 1..n, no gaps.
 items = table(
     "wish_list_item",
     Column("entity_id", ForeignKey("entity.id"), nullable=False),
@@ -41,6 +43,7 @@ items = table(
     Column("position", Integer),
     Column("saving_goal_id", BigInteger, unique=True),
     Column("promoted_at", DateTime(timezone=True)),
+    Column("purchased_on", Date),
     Column("revision", Integer, nullable=False, server_default="1"),
     Column(
         "created_at", DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -62,10 +65,30 @@ items = table(
     ),
     CheckConstraint("cost > 0 AND cost <= 999999999.99"),
     CheckConstraint(
-        "(saving_goal_id IS NULL AND promoted_at IS NULL AND position >= 1) OR "
-        "(saving_goal_id IS NOT NULL AND promoted_at IS NOT NULL "
-        "AND position IS NULL)",
-        name="wish_list_item_open_or_promoted",
+        "((saving_goal_id IS NULL) = (promoted_at IS NULL)) AND "
+        "((position IS NULL) = "
+        "(saving_goal_id IS NOT NULL OR purchased_on IS NOT NULL)) "
+        "AND (position IS NULL OR position >= 1)",
+        name="wish_list_item_state",
     ),
     CheckConstraint("revision >= 1"),
 )
+
+# The owner's free-form notes on a purchased item, added at any time.
+reflections = table(
+    "wish_list_reflection",
+    Column("entity_id", ForeignKey("entity.id"), nullable=False),
+    Column("wish_list_item_id", BigInteger, nullable=False),
+    Column("body", String(4000), nullable=False),
+    Column("revision", Integer, nullable=False, server_default="1"),
+    Column(
+        "created_at", DateTime(timezone=True), server_default=func.now(), nullable=False
+    ),
+    ForeignKeyConstraint(
+        ["wish_list_item_id", "entity_id"],
+        ["wish_list_item.id", "wish_list_item.entity_id"],
+    ),
+    CheckConstraint("length(body) >= 1"),
+    CheckConstraint("revision >= 1"),
+)
+Index("wish_list_reflection_item", reflections.c.wish_list_item_id)

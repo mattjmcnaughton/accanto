@@ -6,9 +6,11 @@ to the group, so the Group rank is never stored and cannot contradict it.
 """
 
 from collections.abc import Hashable, Mapping
+from datetime import date
 
 MAX_NAME = 120
 MAX_NOTE = 500
+MAX_REFLECTION = 4000
 
 
 class WishListRejectionError(ValueError):
@@ -36,6 +38,27 @@ def clean_note(value: str | None) -> str | None:
             "invalid_wish_list", f"Use at most {MAX_NOTE} characters for a note."
         )
     return note or None
+
+
+def purchase_date(value: date, today: date) -> date:
+    """The day the owner says an item was bought: today or earlier."""
+    if value > today:
+        raise WishListRejectionError(
+            "invalid_wish_list", "A purchase date cannot be in the future."
+        )
+    return value
+
+
+def clean_reflection(value: str) -> str:
+    body = value.strip()
+    if not body:
+        raise WishListRejectionError("invalid_wish_list", "Write the reflection.")
+    if len(body) > MAX_REFLECTION:
+        raise WishListRejectionError(
+            "invalid_wish_list",
+            f"Use at most {MAX_REFLECTION} characters for a reflection.",
+        )
+    return body
 
 
 def _check_rank(rank: int, count: int) -> None:

@@ -114,3 +114,38 @@
 .wl-left {
   margin-right: auto;
 }
+.wl-purchased {
+  display: grid;
+  gap: 12px;
+}
+.wl-bought .a {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.wl-bought .t {
+  display: grid;
+  gap: 2px;
+}
+.wl-reflections {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.wl-reflections li {
+  border-left: 2px solid var(--line);
+  padding-left: 10px;
+}
+.wl-reflections p {
+  margin: 0 0 2px;
+  white-space: pre-wrap;
+}
+.wl-reflections .cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wl-bought > .note {
+  margin: 8px 0 0;
+}

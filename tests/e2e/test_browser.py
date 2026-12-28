@@ -933,6 +933,19 @@ def test_signed_in_workspace(tmp_path):
             "Array.from(document.querySelectorAll('.wl-row b'))"
             ".map(b => b.textContent).join()"
         )
+        # Marking an open item bought moves it to Purchased for reflections.
+        button("Bought it Synthetic field watch")
+        button("Mark bought")
+        until("!document.querySelector('dialog[open]')")
+        until("!document.querySelector('.wl-row')")
+        button("Add reflection on Synthetic field watch")
+        browser("find", "label", "Your reflection", "fill", "Worth the wait.")
+        browser("click", "dialog[open] button[type='submit']")
+        until("!document.querySelector('dialog[open]')")
+        until(
+            "document.querySelector('section[aria-label=\"Purchased\"]')"
+            "?.textContent.includes('Worth the wait.')"
+        )
         go("Savings")
         expect_cell("td[aria-label='Synthetic dive watch, Remaining saved']", "$0.00")
         # The same month's Review explains all delivered activity without

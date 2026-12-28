@@ -68,17 +68,16 @@ committing").
 | Funded | A saving goal's remaining saved meets or exceeds its Saving target. Designated opening savings and reassignments count toward funding. Funded does not mean completed or archived; using savings can put an active goal below its target again. |
 | Completed / archived goal | A finite saving goal explicitly marked finished and removed from active goal lists. Completion returns any positive remaining saved to the same account’s Unallocated savings and archives the goal together. Preserve its history, account association, and saved Plan comparisons; block new contributions while archived. Completion is a person’s decision, not an automatic consequence of reaching a target. |
 | Wish list | An Entity's ranked list of Wish list items: things the owner wants to buy but has not committed money to. Not financial activity and not a budget: it never enters a Plan, Review, total, Net position or Projection, and adding, ranking or removing an item changes no amount. Screens may show the open items' summed Costs as "Wish list total", labeled as not counted anywhere. |
-| Wish list item | One thing on the Wish list, such as "Field watch": a name, a Cost, an optional Wish list group, an optional link and note, and its place in the Overall rank. It holds no money and receives no contributions, allocations or entries; money is set aside for it only after Promotion to a saving goal. It is open until promoted or removed. Removing an open item deletes it; nothing financial refers to it. |
+| Wish list item | One thing on the Wish list, such as "Field watch": a name, a Cost, an optional Wish list group, an optional link and note, and its place in the Overall rank. It holds no money and receives no contributions, allocations or entries; money is set aside for it only after Promotion to a saving goal. It is open until promoted, marked purchased or removed. Removing an open item deletes it; nothing financial refers to it. |
 | Cost | A Wish list item's estimated price: a positive USD amount the owner enters and may edit while the item is open. An estimate, never a payment, Plan amount or Saving target, until Promotion copies it into one. |
 | Wish list group | An Entity-defined named group of Wish list items, such as "Watches". Optional, at most one per item; an item without one is Ungrouped. Names are unique per Entity ignoring case and surrounding spaces. Distinct from a spending category, a Spending subcategory and a Tag: it groups wants, not recorded money. Deleting a group leaves its items Ungrouped and keeps their ranks. |
 | Overall rank | The one order of every open Wish list item in an Entity, from most wanted (1) down, with no ties and no gaps. A new item joins at the bottom. Promotion or removal closes the gap below it. |
 | Group rank | An item's position among the open items of its Wish list group, read from the Overall rank: the group's items in their overall order. It is never stored separately, so it cannot contradict the Overall rank. Moving an item within its group swaps it into the overall position of the group item it passes, leaving every other item where it was, as a recruit who moves from third to second quarterback takes at least the overall rank the passed quarterback held. |
 | Promotion | The owner's explicit command that turns one open Wish list item into a new finite saving goal in a chosen active savings account: the item's name becomes the goal's name and its Cost the goal's Saving target, both editable before confirming, with an optional Target date. Creating the goal and closing the item succeed or fail together. It moves no money, contributes nothing and changes no Plan; the goal then behaves like any other finite goal. |
-| Promoted item | A Wish list item after Promotion: out of the Overall rank and read-only, linked to the one saving goal it created, which shows its progress. The goal owns the money and the target from then on; the item's Cost stays as it was entered. Completing, archiving or renaming the goal does not change the item. It stays visible on the Wish list. |
-| Purchased item | Deferred, agreed with the owner 2026-12-28. A Wish list item the owner marked bought, open or promoted, with its Purchase date. It leaves the Overall rank and is read-only apart from its date and Reflections. Marking it records nothing financial and changes no goal: the purchase itself is an Actual entry recorded as usual, and completing a promoted item's goal stays a separate decision. The mark can be undone while the item has no Reflection. |
-| Purchase date | Deferred, agreed with the owner 2026-12-28. The calendar date the owner says a Purchased item was bought, in the Entity time zone; today by default, never in the future. It sets the item's Reflection checkpoints; editing it moves them. |
-| Reflection checkpoint | Deferred, agreed with the owner 2026-12-28. One of three dates after a Purchase date, 1, 3 and 12 calendar months later (the 31st becomes the month's last day), at which the owner looks back on whether the purchase was a good idea. A checkpoint is upcoming before its date and due from its date until it has a Reflection; it never expires. |
-| Reflection | Deferred, agreed with the owner 2026-12-28. The owner's free-text comment at one Reflection checkpoint of a Purchased item, at most one per checkpoint, editable and deletable. Written from the checkpoint's date onward, never earlier. Not a financial record; agents read it as Untrusted data. |
+| Promoted item | A Wish list item after Promotion: out of the Overall rank and read-only, linked to the one saving goal it created, which shows its progress. The goal owns the money and the target from then on; the item's Cost stays as it was entered. Completing, archiving or renaming the goal does not change the item. It stays visible on the Wish list until marked purchased. |
+| Purchased item | A Wish list item the owner marked bought, open or promoted, with its Purchase date. It leaves the Overall rank (the items below move up) and the promoted items, and is read-only apart from its date and Reflections; it is never removed. Marking it records nothing financial and changes no goal: the purchase itself is an Actual entry recorded as usual, and completing a promoted item's goal stays a separate decision. The mark can be undone only while the item has no Reflection: an undone open item rejoins the bottom of the Overall rank, and an undone promoted item is a Promoted item again. |
+| Purchase date | The calendar date the owner says a Purchased item was bought, in the Entity time zone; today by default, never in the future, and editable. It orders the purchased items, newest first, and sets nothing else. |
+| Reflection | A free-form note the owner writes on a Purchased item at any time after marking it, such as whether it was worth it or how it gets used: any number per item, oldest first, editable and deletable, at most 4,000 characters. No schedule, checkpoint or reminder asks for one. Not a financial record; agents read it as Untrusted data. |
 | Contribution target | An optional positive cumulative amount intended for an investment destination or giving recipient. It measures recorded contributions (net of giving refunds), not a savings funding threshold or investment market value. It does not reset monthly or change Plan allocations. A blank target means no cumulative contribution target, not zero. |
 | Balance target | An optional dated target for an investment: a positive market value, in future (nominal) dollars, to reach by a Target date. It is distinct from the Contribution target, which counts contributed money, and from observed values. Amount and date are set together. |
 | Target date | The date by which a Balance target or a Saving target should be reached. A goal's date needs its Saving target. A past date is allowed; its check then reads reached or missed. |
@@ -874,27 +873,34 @@ remaining saved; promoted on 2026-12-28, its On-track check asks for
 $133.34 a month for six months. The
 Watches group now lists only Field watch.
 
-### Mark a wish list item purchased and reflect on it (deferred)
+### Mark a wish list item purchased and reflect on it
 
-Not built yet. A Promoted item stays on the Wish list, showing its goal's
-progress; the owner asked (2026-12-28) to mark it purchased later. An open item can be marked
-purchased directly, for something bought without saving first. A Purchased item
-then collects up to three Reflections, at 1, 3 and 12 months after its Purchase
-date, so the owner can see later whether wanting it was a good guide.
+Agreed with the owner 2026-12-28. An open item can be marked purchased directly,
+for something bought without saving first, and a Promoted item once its goal has
+paid for it. A Purchased item then collects free-form Reflections whenever the
+owner wants to look back, so he can see later whether wanting it was a good
+guide. Nothing schedules or reminds about them.
 
+- **Actor:** the person using Accanto, or an agent acting for them under the
+  Agent mode.
 - **Command:** Mark purchased, with a Purchase date. **Event:** Wish list item
   purchased.
-- **Command:** Write reflection, for one due Reflection checkpoint. **Event:**
-  Reflection written.
+- **Command:** Change the Purchase date, or undo the mark. **Event:** Purchase
+  date changed; Purchase undone.
+- **Command:** Add, edit or delete a Reflection. **Event:** Reflection written,
+  edited or deleted.
 - **Policy:** marking purchased records no Actual entry, uses no savings and
   neither completes nor archives a goal. Recording the purchase and completing
   the goal are separate, explicit steps.
-- **Policy:** a checkpoint that comes due is shown on the Wish list. Home and
-  Notifications do not remind about it yet.
+- **Policy:** undoing the mark is refused while the item has a Reflection, so a
+  note never outlives the purchase it is about.
+- **Consistency rule:** an item is open (ranked), promoted, or purchased; a
+  purchased item may also be promoted, and keeps its goal link.
 
-Example: Weekender bag, bought 2026-09-20, has checkpoints on 2026-10-20,
-2026-12-20 and 2027-09-20. On 2026-12-28 its one-month Reflection is written,
-the three-month one is due, and the twelve-month one is upcoming.
+Example: Weekender bag, open at #2, is marked bought on 2026-09-20; the item at
+#3 becomes #2. On 2026-10-05 the owner adds "Used it twice already", and on
+2026-12-28 "Still the bag I reach for". Undoing the purchase now is refused
+until both notes are deleted.
 
 ## Planned use of savings and lump-sum income
 

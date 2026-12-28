@@ -99,7 +99,7 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | PUT | `/spending-alerts/{alert_id}` | `{thresholds, expected_revision}` |
 | DELETE | `/spending-alerts/{alert_id}` | `{expected_revision}` |
 | POST | `/spending-alerts/{alert_id}/dismissal` | Hides a reached alert on Home for this User until its next threshold or month |
-| GET | `/wish-list` | Groups, open items in Overall rank, promoted items with their goal, and the open total ([Wish list](#wish-list)) |
+| GET | `/wish-list` | Groups, open items in Overall rank, promoted items with their goal, purchased items with their reflections, and the open total ([Wish list](#wish-list)) |
 | POST | `/wish-list/groups` | `{name}`; unique ignoring case |
 | PUT | `/wish-list/groups/{group_id}` | `{name, expected_revision}` |
 | DELETE | `/wish-list/groups/{group_id}` | `{expected_revision}`; its items become Ungrouped in place |
@@ -108,6 +108,10 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | DELETE | `/wish-list/items/{item_id}` | `{expected_revision}`; open items only |
 | POST | `/wish-list/items/{item_id}/rank` | `{overall_rank}` or `{group_rank}`, with `expected_revision` |
 | POST | `/wish-list/items/{item_id}/promotion` | `{saving_account_id, name, target, target_date?, expected_revision}`; creates a finite goal |
+| POST | `/wish-list/items/{item_id}/purchase` | `{purchased_on, expected_revision}`; marks an open or promoted item bought or moves its date; `null` undoes the mark |
+| POST | `/wish-list/items/{item_id}/reflections` | `{body}`; purchased items only |
+| PUT | `/wish-list/reflections/{reflection_id}` | `{body, expected_revision}` |
+| DELETE | `/wish-list/reflections/{reflection_id}` | `{expected_revision}` |
 | GET | `/schedules` | Entry schedules with cadence, entries, state, next date, the next 3 dates and recent staged, skipped or failed dates ([Entry schedules](#entry-schedules)) |
 | GET | `/schedules/{schedule_id}` | One schedule, same shape |
 | POST | `/schedules` | Name, cadence, `starts_on`, `ends_on?`, `paused?` and 1–10 entries; no previous revision |
@@ -495,9 +499,17 @@ overall places with the group item it passes; everything else keeps its place.
 Promotion creates a finite saving goal with no money in the chosen active
 account and closes the item in the same transaction; the item then has
 `overall_rank: null` and `saving_goal` (name, account, target, target date,
-remaining saved, active, completed). `total` sums open items' costs and counts in
+remaining saved, active, completed). Marking an item bought (`purchased_on`,
+today or earlier in the Entity time zone) takes it out of the rank and out of
+`promoted` into `purchased`, newest purchase first; it records no entry and
+changes no goal. A purchased item is read-only apart from its date and its
+`reflections`: free-form notes of up to 4,000 characters, oldest first. Undoing
+the mark is refused while it has reflections; an undone open item rejoins the
+bottom of the rank and an undone promoted item stays promoted. `total` sums open items' costs and counts in
 no other total. Rejections: `invalid_wish_list` (422), `invalid_wish_list_rank`
 (422), `wish_list_group_exists` (409), `wish_list_item_promoted` (409),
+`wish_list_item_purchased` (409), `wish_list_item_not_purchased` (409),
+`wish_list_item_has_reflections` (409),
 `stale_revision` (409), `record_not_found` (404), and the goal's own rejections,
 such as `inactive_account`.
 

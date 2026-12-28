@@ -49,7 +49,7 @@ configuration is implicitly authorized by the local implementation.
    head`; for an existing database, use the same additive upgrade path. Do not
    reset, recreate, truncate or downgrade a populated database to repair startup.
    Serialize migrations and hold traffic if compatibility is uncertain. The current
-   supported revision is `7l058`.
+   supported revision is `7m059`.
 3. Create/configure a distinct runtime login through the provider's approved secret
    path. It must own no tables/schema, have no superuser/BYPASSRLS/role administration,
    and have no inherited privileged roles or ability to disable triggers. Apply the
@@ -301,6 +301,14 @@ their identity sequences:
 `GRANT USAGE, SELECT ON SEQUENCE wish_list_group_id_seq, wish_list_item_id_seq TO accanto_app;`
 (or rerun the whole recipe). The downgrade drops the wish list; goals it
 promoted stay as ordinary goals.
+`7m059` adds Wish list purchases and reflections: the column
+`wish_list_item.purchased_on`, a looser state check every `7l058` row meets, and
+the table `wish_list_reflection`. Additive, no backfill; `7l058` code ignores
+both. Reapply the grants for the new table and its sequence:
+`GRANT SELECT, INSERT, UPDATE, DELETE ON wish_list_reflection TO accanto_app;`
+`GRANT USAGE, SELECT ON SEQUENCE wish_list_reflection_id_seq TO accanto_app;`
+The downgrade deletes reflections and purchased items to restore the stricter
+check; never run it on data that matters.
 These are compatibility prerequisites, not
 proof every older app is safe. An earlier image's `/readyz` either accepts any
 revision or pins `5k019` and refuses `5l020`; neither answer is the compatibility

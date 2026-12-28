@@ -4,16 +4,19 @@ Writes run inside services.monthly.write under the Entity lock, with retry
 identity and audit. Open items hold positions 1..n in the Overall rank; every
 write that adds, closes or moves an item rewrites the positions it changes.
 Promotion creates the saving goal through the savings service in the same
-transaction, so the goal and the closed item succeed or fail together.
+transaction, so the goal and the closed item succeed or fail together. Marking
+an item purchased takes it out of the rank too; reflections are free-form notes
+on a purchased item. None of it is money.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import delete, func, insert, select, update
 
 from accanto.db import read_snapshot
 from accanto.domains import wish_list as rules
+from accanto.domains.entity import entity_today
 from accanto.domains.monthly import money
 from accanto.models import savings as s
 from accanto.models import wish_list as w
@@ -103,7 +106,30 @@ async def _promoted_goals(session, entity_id, goal_ids) -> dict:
     return views
 
 
-def _item_view(row, group_uuids, *, overall=None, group_rank=None, goal=None) -> dict:
+async def _reflections(session, entity_id) -> dict:
+    """Every reflection of the Entity by item id, oldest first."""
+    found: dict = {}
+    for row in (
+        await session.execute(
+            select(w.reflections)
+            .where(w.reflections.c.entity_id == entity_id)
+            .order_by(w.reflections.c.created_at, w.reflections.c.id)
+        )
+    ).mappings():
+        found.setdefault(row["wish_list_item_id"], []).append(
+            {
+                "uuid": str(row["uuid"]),
+                "body": row["body"],
+                "created_at": row["created_at"].isoformat(),
+                "revision": row["revision"],
+            }
+        )
+    return found
+
+
+def _item_view(
+    row, group_uuids, *, overall=None, group_rank=None, goal=None, reflections=None
+) -> dict:
     return {
         "uuid": str(row["uuid"]),
         "name": row["name"],
@@ -116,6 +142,10 @@ def _item_view(row, group_uuids, *, overall=None, group_rank=None, goal=None) ->
         "promoted_at": None
         if row["promoted_at"] is None
         else row["promoted_at"].isoformat(),
+        "purchased_on": None
+        if row["purchased_on"] is None
+        else row["purchased_on"].isoformat(),
+        "reflections": reflections or [],
         "revision": row["revision"],
     }
 
@@ -125,13 +155,23 @@ async def wish_list_view(session, entity_id) -> dict:
     group_uuids = {g["id"]: str(g["uuid"]) for g in groups}
     rows = await _items(session, entity_id)
     open_rows = [r for r in rows if r["position"] is not None]
-    promoted_rows = [r for r in rows if r["position"] is None]
+    promoted_rows = [
+        r for r in rows if r["position"] is None and r["purchased_on"] is None
+    ]
+    purchased_rows = sorted(
+        (r for r in rows if r["purchased_on"] is not None),
+        key=lambda r: (r["purchased_on"], r["id"]),
+        reverse=True,
+    )
     ranks = rules.group_ranks(
         [r["id"] for r in open_rows], {r["id"]: r["wish_list_group_id"] for r in rows}
     )
     goals = await _promoted_goals(
-        session, entity_id, {r["saving_goal_id"] for r in promoted_rows}
+        session,
+        entity_id,
+        {r["saving_goal_id"] for r in rows if r["saving_goal_id"] is not None},
     )
+    reflections = await _reflections(session, entity_id) if purchased_rows else {}
     return {
         "groups": [
             {"uuid": str(g["uuid"]), "name": g["name"], "revision": g["revision"]}
@@ -144,6 +184,15 @@ async def wish_list_view(session, entity_id) -> dict:
         "promoted": [
             _item_view(r, group_uuids, goal=goals.get(r["saving_goal_id"]))
             for r in promoted_rows
+        ],
+        "purchased": [
+            _item_view(
+                r,
+                group_uuids,
+                goal=goals.get(r["saving_goal_id"]),
+                reflections=reflections.get(r["id"]),
+            )
+            for r in purchased_rows
         ],
         "total": str(sum((r["cost"] for r in open_rows), Decimal("0.00"))),
     }
@@ -205,10 +254,17 @@ async def _item_record(session, entity_id, item_id) -> dict:
     row = (
         await session.execute(select(w.items.c.uuid).where(w.items.c.id == item_id))
     ).scalar_one()
-    return next(i for i in view["items"] + view["promoted"] if i["uuid"] == str(row))
+    every = view["items"] + view["promoted"] + view["purchased"]
+    return next(i for i in every if i["uuid"] == str(row))
 
 
 def _open(row) -> None:
+    if row["purchased_on"] is not None:
+        raise RejectionError(
+            "wish_list_item_purchased",
+            "This item is marked purchased; undo that first to change it.",
+            409,
+        )
     if row["position"] is None:
         raise RejectionError(
             "wish_list_item_promoted",
@@ -311,6 +367,8 @@ async def write_item(session, entity, operation, payload, target, audit):
 
     row = await scoped(session, w.items, entity_id, target)
     check_revision(row, payload["expected_revision"])
+    if operation == "purchase_wish_list_item":
+        return await _purchase(session, entity, row, payload, audit)
     _open(row)
     before = await _item_record(session, entity_id, row["id"])
 
@@ -406,4 +464,122 @@ async def write_item(session, entity, operation, payload, target, audit):
         await _set_order(session, order)
     after = await _item_record(session, entity_id, row["id"])
     await audit(w.items, row["uuid"], before, after)
+    return after
+
+
+async def _purchase(session, entity, row, payload, audit):
+    """Mark an open or promoted item purchased, change its date, or undo the mark.
+
+    Undoing is refused while it has reflections; an undone open item rejoins the
+    bottom of the Overall rank, an undone promoted item stays promoted.
+    """
+    entity_id = entity["id"]
+    before = await _item_record(session, entity_id, row["id"])
+    chosen = payload.get("purchased_on")
+    order = await _open_order(session, entity_id)
+    if chosen is None:
+        if row["purchased_on"] is None:
+            raise RejectionError(
+                "wish_list_item_not_purchased",
+                "This item is not marked purchased.",
+                409,
+            )
+        has_reflection = await session.scalar(
+            select(w.reflections.c.id)
+            .where(w.reflections.c.wish_list_item_id == row["id"])
+            .limit(1)
+        )
+        if has_reflection is not None:
+            raise RejectionError(
+                "wish_list_item_has_reflections",
+                "Delete its reflections before undoing the purchase.",
+                409,
+            )
+        values = {"purchased_on": None}
+        if row["saving_goal_id"] is None:
+            values["position"] = len(order) + 1
+    else:
+        today = entity_today(datetime.now(UTC), entity["time_zone"])
+        try:
+            day = rules.purchase_date(date.fromisoformat(chosen), today)
+        except rules.WishListRejectionError as error:
+            raise _rejection(error) from None
+        values = {"purchased_on": day, "position": None}
+    await session.execute(
+        update(w.items)
+        .where(w.items.c.id == row["id"])
+        .values(**values, revision=row["revision"] + 1)
+    )
+    if row["position"] is not None and chosen is not None:
+        await _set_order(session, [i for i in order if i != row["id"]])
+    after = await _item_record(session, entity_id, row["id"])
+    await audit(w.items, row["uuid"], before, after)
+    return after
+
+
+def _reflection_record(row) -> dict:
+    return {
+        "uuid": str(row["uuid"]),
+        "body": row["body"],
+        "created_at": row["created_at"].isoformat(),
+        "revision": row["revision"],
+    }
+
+
+async def write_reflection(session, entity, operation, payload, target, audit):
+    """Add, edit or delete a reflection; the caller owns lock, retry and commit."""
+    entity_id = entity["id"]
+    if operation != "delete_wish_list_reflection":
+        try:
+            body = rules.clean_reflection(payload["body"])
+        except rules.WishListRejectionError as error:
+            raise _rejection(error) from None
+    if operation == "create_wish_list_reflection":
+        item = await scoped(session, w.items, entity_id, target)
+        if item["purchased_on"] is None:
+            raise RejectionError(
+                "wish_list_item_not_purchased",
+                "Mark the item purchased before reflecting on it.",
+                409,
+            )
+        row = (
+            (
+                await session.execute(
+                    insert(w.reflections)
+                    .values(
+                        entity_id=entity_id, wish_list_item_id=item["id"], body=body
+                    )
+                    .returning(w.reflections)
+                )
+            )
+            .mappings()
+            .one()
+        )
+        after = {**_reflection_record(row), "wish_list_item_id": str(item["uuid"])}
+        await audit(w.reflections, row["uuid"], None, after)
+        return after
+    row = await scoped(session, w.reflections, entity_id, target)
+    check_revision(row, payload["expected_revision"])
+    before = _reflection_record(row)
+    if operation == "delete_wish_list_reflection":
+        await session.execute(
+            delete(w.reflections).where(w.reflections.c.id == row["id"])
+        )
+        after = {**before, "deleted": True}
+        await audit(w.reflections, row["uuid"], before, after)
+        return after
+    updated = (
+        (
+            await session.execute(
+                update(w.reflections)
+                .where(w.reflections.c.id == row["id"])
+                .values(body=body, revision=row["revision"] + 1)
+                .returning(w.reflections)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    after = _reflection_record(updated)
+    await audit(w.reflections, row["uuid"], before, after)
     return after

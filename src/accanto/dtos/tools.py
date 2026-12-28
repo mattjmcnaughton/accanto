@@ -62,7 +62,10 @@ from accanto.dtos.wish_list import (
     WishListItemEdit,
     WishListItemInput,
     WishListPromotion,
+    WishListPurchase,
     WishListRank,
+    WishListReflectionEdit,
+    WishListReflectionInput,
 )
 
 # Preserve decimal strings and unknown amounts; never coerce money to floats.
@@ -2340,6 +2343,13 @@ class WishListGoalInfo(Output):
     completed: bool
 
 
+class WishListReflectionInfo(Output):
+    id: UUID
+    body: Untrusted
+    created_at: str
+    revision: int
+
+
 class WishListItemInfo(Output):
     id: UUID
     name: Untrusted
@@ -2349,13 +2359,18 @@ class WishListItemInfo(Output):
     overall_rank: int | None = Field(description="Null once promoted.")
     group_rank: int | None = Field(description="Among its group's open items.")
     saving_goal: WishListGoalInfo | None = Field(description="Set once promoted.")
+    purchased_on: date | None = Field(description="Set once marked purchased.")
+    reflections: list[WishListReflectionInfo] = Field(
+        description="The owner's notes on a purchased item, oldest first."
+    )
     revision: int
 
 
 class WishListInfo(Output):
     groups: list[WishListGroupInfo]
     items: list[WishListItemInfo] = Field(description="Open items, most wanted first.")
-    promoted: list[WishListItemInfo]
+    promoted: list[WishListItemInfo] = Field(description="Promoted, not purchased.")
+    purchased: list[WishListItemInfo] = Field(description="Newest purchase first.")
     total: Money = Field(description="Open items' costs. Counted in no other total.")
 
 
@@ -2379,6 +2394,24 @@ class PromoteWishListItem(WishListPromotion):
     id: UUID
 
 
+class MarkWishListPurchased(WishListPurchase):
+    id: UUID
+
+
+class SaveWishListReflection(Input):
+    item_id: UUID | None = Field(
+        default=None, description="The purchased item, to add a reflection."
+    )
+    id: UUID | None = Field(default=None, description="A reflection, to edit it.")
+    values: WishListReflectionEdit | WishListReflectionInput
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if (self.item_id is None) == (self.id is None):
+            raise ValueError("Give item_id to add a reflection or id to edit one.")
+        return self
+
+
 def _wish_item(item) -> WishListItemInfo:
     goal = item["saving_goal"]
     return WishListItemInfo(
@@ -2395,6 +2428,16 @@ def _wish_item(item) -> WishListItemInfo:
             id=goal["uuid"],
             **{k: goal[k] for k in WishListGoalInfo.model_fields if k != "id"},
         ),
+        purchased_on=item["purchased_on"],
+        reflections=[
+            WishListReflectionInfo(
+                id=r["uuid"],
+                body=r["body"],
+                created_at=r["created_at"],
+                revision=r["revision"],
+            )
+            for r in item["reflections"]
+        ],
         revision=item["revision"],
     )
 
@@ -2407,5 +2450,6 @@ def project_wish_list(result) -> WishListInfo:
         ],
         items=[_wish_item(i) for i in result["items"]],
         promoted=[_wish_item(i) for i in result["promoted"]],
+        purchased=[_wish_item(i) for i in result["purchased"]],
         total=result["total"],
     )

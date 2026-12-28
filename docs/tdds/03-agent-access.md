@@ -150,8 +150,9 @@ pairs, and `save_*` creates or, given `id` and `expected_revision`, edits.
   reads; `save_spending_alert` and `delete_spending_alert` are gated.
 - **Wish list ([TDD 31](31-wish-list.md)):** `list_wish_list` reads;
   `save_wish_list_group`, `delete_wish_list_group`, `save_wish_list_item`,
-  `delete_wish_list_item`, `rank_wish_list_item` and `promote_wish_list_item`
-  are gated.
+  `delete_wish_list_item`, `rank_wish_list_item`, `promote_wish_list_item`,
+  `mark_wish_list_purchased`, `save_wish_list_reflection` and
+  `delete_wish_list_reflection` are gated; reflections are untrusted data.
 
 Each maps to the operation names in `services/monthly.write` or the inbox and
 source services from TDD 02. Inputs reuse the existing DTOs
