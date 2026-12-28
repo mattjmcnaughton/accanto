@@ -121,6 +121,23 @@ it("offers the other Entities and Create Entity in the command palette", async (
   expect((within(dialog).getByLabelText(/^Time zone/) as HTMLInputElement).value).toBe("UTC");
 });
 
+it("opens the command palette from the moment the workspace shows", async () => {
+  serve();
+  // Press Ctrl+K as soon as the workspace is in the page, before any later task runs.
+  const pressed = new Promise<void>((resolve) => {
+    const shown = new MutationObserver(() => {
+      if (!document.querySelector('select[aria-label="Entity"]')) return;
+      shown.disconnect();
+      fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+      resolve();
+    });
+    shown.observe(document.body, { childList: true, subtree: true });
+  });
+  render(<ProductionHome />);
+  await pressed;
+  expect(await screen.findByRole("dialog", { name: "Ask or jump" })).toBeDefined();
+});
+
 it("asks before discarding a pending write and stays put when declined", async () => {
   serve();
   render(<ProductionHome />);
