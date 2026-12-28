@@ -121,9 +121,20 @@ const target = (id: string) => encodeURIComponent(id);
 const occurrence = (entityId: UUID, id: UUID, on: IsoDate) =>
   `${root(entityId)}/${target(id)}/occurrences/${target(on)}`;
 
+/**
+ * Ticks and skips show at once and save in order behind the screen. A list read waits for them,
+ * so a screen opened mid-save, such as Home, never shows the routine as it was before.
+ */
+let saves: Promise<unknown> = Promise.resolve();
+export function queueSave<T>(save: () => Promise<T>): Promise<T> {
+  const next = saves.then(save);
+  saves = next.catch(() => {});
+  return next;
+}
+
 export const routines = {
   list: (entityId: UUID): Promise<LoadState<Routine[]>> =>
-    loadResource(root(entityId), (records) => records.length === 0),
+    saves.then(() => loadResource(root(entityId), (records) => records.length === 0)),
   occurrence: (entityId: UUID, id: UUID, on: IsoDate): Promise<LoadState<Occurrence>> =>
     loadResource(occurrence(entityId, id, on), () => false),
   create: (entityId: UUID, body: RoutineInput): WriteSpec<Routine> => ({
