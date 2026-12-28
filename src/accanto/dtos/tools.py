@@ -56,6 +56,14 @@ from accanto.dtos.savings import (
 from accanto.dtos.schedules import ScheduleInput, SkipInput
 from accanto.dtos.spending_alerts import SpendingAlertEdit, SpendingAlertInput
 from accanto.dtos.targets import TargetCheck
+from accanto.dtos.wish_list import (
+    WishListGroupEdit,
+    WishListGroupInput,
+    WishListItemEdit,
+    WishListItemInput,
+    WishListPromotion,
+    WishListRank,
+)
 
 # Preserve decimal strings and unknown amounts; never coerce money to floats.
 Amount = Annotated[str, Field(pattern=r"^-?\d+(?:\.\d+)?$")]
@@ -2310,3 +2318,94 @@ class ChartInput(Input):
         ):
             raise ValueError("Scenario names must be unique.")
         return self
+
+
+# --- Wish list (TDD 31): ranked wants, not financial records ---
+
+
+class WishListGroupInfo(Output):
+    id: UUID
+    name: Untrusted
+    revision: int
+
+
+class WishListGoalInfo(Output):
+    id: UUID
+    name: Untrusted
+    saving_account_id: UUID
+    target: Money | None
+    target_date: date | None
+    remaining_saved: Money
+    active: bool
+    completed: bool
+
+
+class WishListItemInfo(Output):
+    id: UUID
+    name: Untrusted
+    cost: Money = Field(description="Estimated price; not money set aside.")
+    wish_list_group_id: UUID | None
+    note: Untrusted | None
+    overall_rank: int | None = Field(description="Null once promoted.")
+    group_rank: int | None = Field(description="Among its group's open items.")
+    saving_goal: WishListGoalInfo | None = Field(description="Set once promoted.")
+    revision: int
+
+
+class WishListInfo(Output):
+    groups: list[WishListGroupInfo]
+    items: list[WishListItemInfo] = Field(description="Open items, most wanted first.")
+    promoted: list[WishListItemInfo]
+    total: Money = Field(description="Open items' costs. Counted in no other total.")
+
+
+class SaveWishListGroup(Input):
+    id: UUID | None = Field(default=None, description="Omit to create; set to rename.")
+    values: WishListGroupEdit | WishListGroupInput
+
+
+class SaveWishListItem(Input):
+    id: UUID | None = Field(
+        default=None, description="Omit to add at the bottom; set to edit an open item."
+    )
+    values: WishListItemEdit | WishListItemInput
+
+
+class RankWishListItem(WishListRank):
+    id: UUID
+
+
+class PromoteWishListItem(WishListPromotion):
+    id: UUID
+
+
+def _wish_item(item) -> WishListItemInfo:
+    goal = item["saving_goal"]
+    return WishListItemInfo(
+        id=item["uuid"],
+        name=item["name"],
+        cost=item["cost"],
+        wish_list_group_id=item["wish_list_group_id"],
+        note=item["note"],
+        overall_rank=item["overall_rank"],
+        group_rank=item["group_rank"],
+        saving_goal=None
+        if goal is None
+        else WishListGoalInfo(
+            id=goal["uuid"],
+            **{k: goal[k] for k in WishListGoalInfo.model_fields if k != "id"},
+        ),
+        revision=item["revision"],
+    )
+
+
+def project_wish_list(result) -> WishListInfo:
+    return WishListInfo(
+        groups=[
+            WishListGroupInfo(id=g["uuid"], name=g["name"], revision=g["revision"])
+            for g in result["groups"]
+        ],
+        items=[_wish_item(i) for i in result["items"]],
+        promoted=[_wish_item(i) for i in result["promoted"]],
+        total=result["total"],
+    )

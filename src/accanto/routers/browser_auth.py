@@ -148,6 +148,7 @@ class ScreenTiming(BaseModel):
         "alerts",
         "projections",
         "savings",
+        "wishlist",
         "investments",
         "giving",
         "loans",

@@ -13,11 +13,12 @@ import type { ScreenProps } from "../../features/workspace/shared";
 import { activityPage } from "./activity";
 import * as data from "./fixtures";
 import { payoffSchedules } from "./loans";
-import * as projection from "./projections";
 import { moneySystemRead } from "./moneySystem";
+import * as projection from "./projections";
 import { routineList } from "./routines";
 import { scheduleList } from "./schedules";
 import { alertList } from "./spendingAlerts";
+import { wishListRead } from "./wishList";
 
 export { data, projection };
 export type State = "loaded" | "empty" | "loading" | "failed";
@@ -100,6 +101,11 @@ const resources = {
     path: `${entity}/spending-alerts`,
     loaded: alertList(),
     empty: { ...alertList(), spending_alerts: [] },
+  },
+  wishList: {
+    path: `${entity}/wish-list`,
+    loaded: wishListRead(),
+    empty: { groups: [], items: [], promoted: [], total: "0.00" },
   },
   setup: {
     path: `${entity}/setup`,

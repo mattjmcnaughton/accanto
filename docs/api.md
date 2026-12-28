@@ -99,6 +99,15 @@ an external UUID. Financial writes require `Idempotency-Key` (1–120 characters
 | PUT | `/spending-alerts/{alert_id}` | `{thresholds, expected_revision}` |
 | DELETE | `/spending-alerts/{alert_id}` | `{expected_revision}` |
 | POST | `/spending-alerts/{alert_id}/dismissal` | Hides a reached alert on Home for this User until its next threshold or month |
+| GET | `/wish-list` | Groups, open items in Overall rank, promoted items with their goal, and the open total ([Wish list](#wish-list)) |
+| POST | `/wish-list/groups` | `{name}`; unique ignoring case |
+| PUT | `/wish-list/groups/{group_id}` | `{name, expected_revision}` |
+| DELETE | `/wish-list/groups/{group_id}` | `{expected_revision}`; its items become Ungrouped in place |
+| POST | `/wish-list/items` | `{name, cost, wish_list_group_id?, note?}`; joins the bottom |
+| PUT | `/wish-list/items/{item_id}` | Full replacement with `expected_revision`; open items only |
+| DELETE | `/wish-list/items/{item_id}` | `{expected_revision}`; open items only |
+| POST | `/wish-list/items/{item_id}/rank` | `{overall_rank}` or `{group_rank}`, with `expected_revision` |
+| POST | `/wish-list/items/{item_id}/promotion` | `{saving_account_id, name, target, target_date?, expected_revision}`; creates a finite goal |
 | GET | `/schedules` | Entry schedules with cadence, entries, state, next date, the next 3 dates and recent staged, skipped or failed dates ([Entry schedules](#entry-schedules)) |
 | GET | `/schedules/{schedule_id}` | One schedule, same shape |
 | POST | `/schedules` | Name, cadence, `starts_on`, `ends_on?`, `paused?` and 1–10 entries; no previous revision |
@@ -474,6 +483,23 @@ version, else the latest saved one, or null), and each alert has `basis`
 archived subcategory), `record_not_found` (404), `spending_alert_exists` (409),
 `stale_revision` (409), `spending_alert_not_reached` (409, dismissing). The hourly
 tick pushes each threshold once a month per User (see Notifications).
+
+## Wish list
+
+A Wish list item ([TDD 31](tdds/31-wish-list.md)) is something wanted but not
+committed to: a `name`, a positive `cost` (an estimate, never money), an optional
+group and `note`. Open items share one Overall rank (`overall_rank`, 1 is most
+wanted); `group_rank` is that rank filtered to the item's group (Ungrouped items
+rank among themselves) and is never stored. Ranking by `group_rank` trades
+overall places with the group item it passes; everything else keeps its place.
+Promotion creates a finite saving goal with no money in the chosen active
+account and closes the item in the same transaction; the item then has
+`overall_rank: null` and `saving_goal` (name, account, target, target date,
+remaining saved, active, completed). `total` sums open items' costs and counts in
+no other total. Rejections: `invalid_wish_list` (422), `invalid_wish_list_rank`
+(422), `wish_list_group_exists` (409), `wish_list_item_promoted` (409),
+`stale_revision` (409), `record_not_found` (404), and the goal's own rejections,
+such as `inactive_account`.
 
 ## Notifications
 

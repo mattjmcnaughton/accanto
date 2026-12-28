@@ -896,6 +896,45 @@ def test_signed_in_workspace(tmp_path):
             "td[aria-label='Synthetic lifecycle cash, Remaining saved']", "$0.00"
         )
         expect_cell("td[aria-label='Lifecycle purpose, Contributions']", "$0.00")
+        # Wish list: a group, ranking inside it, and promotion to a saving goal.
+        go("Wish list")
+        button("New group")
+        browser("find", "label", "Name", "fill", "Synthetic watches")
+        button("Add group")
+        until("!document.querySelector('dialog[open]')")
+        for name, cost in (
+            ("Synthetic field watch", "450"),
+            ("Synthetic dive watch", "800"),
+        ):
+            button("Add item")
+            browser("find", "label", "What do you want?", "fill", name)
+            browser("find", "label", "Cost", "fill", cost)
+            watches = option("dialog[open] select", "Synthetic watches")
+            browser("select", "dialog[open] select", watches)
+            browser("click", "dialog[open] button[type='submit']")
+            until("!document.querySelector('dialog[open]')")
+            browser("wait", "--text", name)
+        button("By group")
+        button("Move Synthetic dive watch up")
+        until(
+            "Array.from(document.querySelectorAll('.wl-row b')).map(b => b.textContent)"
+            ".join() === 'Synthetic dive watch,Synthetic field watch'"
+        )
+        button("Promote Synthetic dive watch")
+        account = option("dialog[open] select", "Synthetic lifecycle cash")
+        browser("select", "dialog[open] select", account)
+        button("Promote to saving goal")
+        until("!document.querySelector('dialog[open]')")
+        until(
+            "document.querySelector('section[aria-label=\"Promoted to savings\"]')"
+            "?.textContent.includes('Synthetic dive watch')"
+        )
+        assert "Synthetic dive watch" not in value(
+            "Array.from(document.querySelectorAll('.wl-row b'))"
+            ".map(b => b.textContent).join()"
+        )
+        go("Savings")
+        expect_cell("td[aria-label='Synthetic dive watch, Remaining saved']", "$0.00")
         # The same month's Review explains all delivered activity without
         # promoting observations, transfers or an unassigned income into receipts.
         go("Review")

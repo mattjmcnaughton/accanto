@@ -21,7 +21,7 @@ committing").
 | --- | --- |
 | User | The account identity used for sign-in and account management. A User owns zero or more Entities, may be an Entity member of others, and works in one at a time. A User is not itself the financial planning boundary. |
 | Access request | An email a signed-out visitor left on the landing page to join the closed beta. Stored once per address; it is not a User, not an invitation and admits no one. Admission remains the sign-in allowlist. |
-| Entity | A User’s (its owner's) named financial workspace, which the owner may share with Entity members, and the planning boundary for Income sources, Plans, Reviews, saving goals, savings accounts, investments, debt accounts, giving recipients, Spending subcategories, Tags, and recorded activity. Its finances are viewed and totaled together. Income sources belong to individual Plans within the Entity, not to a shared Entity source catalog. |
+| Entity | A User’s (its owner's) named financial workspace, which the owner may share with Entity members, and the planning boundary for Income sources, Plans, Reviews, saving goals, savings accounts, investments, debt accounts, giving recipients, Spending subcategories, Tags, Wish list items, and recorded activity. Its finances are viewed and totaled together. Income sources belong to individual Plans within the Entity, not to a shared Entity source catalog. |
 | Entity time zone | The time zone used for defaults such as today and this month across browser, API, and MCP. Financial activity belongs to the calendar date selected for it, not the date of entry or a time-zone conversion. Changing the time zone does not move existing activity between dates or Periods. |
 | Currency | All monetary amounts use U.S. dollars (USD): Plan inputs and results, actual entries and adjustments, funding origins, saving goals, contribution targets, investment balance observations, and projections. Mixed-currency records and currency conversion are outside current scope. |
 | Income source | A Plan's named, stable identity for a source of money, scoped to that Plan's Entity. Identity persists across edits and saved versions of that Plan; changing salary amounts requires no relinking. Copying a Plan creates new Income source identities. Each monthly Plan specifies a directly entered planned net amount for each included source. A generic label such as “Primary salary” can distinguish a source without a separate Individual record. An Income source and its planned amounts are distinct from money actually received. Existing Plan copy may shorten Income source to Income. |
@@ -67,6 +67,18 @@ committing").
 | Saving target | The positive amount of remaining saved money intended for a goal. It is required for a finite goal and optional for an ongoing goal. It measures funding available for the purpose, not lifetime contributions or a monthly Plan allocation. A blank optional target means no funding threshold, not a zero target. |
 | Funded | A saving goal's remaining saved meets or exceeds its Saving target. Designated opening savings and reassignments count toward funding. Funded does not mean completed or archived; using savings can put an active goal below its target again. |
 | Completed / archived goal | A finite saving goal explicitly marked finished and removed from active goal lists. Completion returns any positive remaining saved to the same account’s Unallocated savings and archives the goal together. Preserve its history, account association, and saved Plan comparisons; block new contributions while archived. Completion is a person’s decision, not an automatic consequence of reaching a target. |
+| Wish list | An Entity's ranked list of Wish list items: things the owner wants to buy but has not committed money to. Not financial activity and not a budget: it never enters a Plan, Review, total, Net position or Projection, and adding, ranking or removing an item changes no amount. Screens may show the open items' summed Costs as "Wish list total", labeled as not counted anywhere. |
+| Wish list item | One thing on the Wish list, such as "Field watch": a name, a Cost, an optional Wish list group, an optional link and note, and its place in the Overall rank. It holds no money and receives no contributions, allocations or entries; money is set aside for it only after Promotion to a saving goal. It is open until promoted or removed. Removing an open item deletes it; nothing financial refers to it. |
+| Cost | A Wish list item's estimated price: a positive USD amount the owner enters and may edit while the item is open. An estimate, never a payment, Plan amount or Saving target, until Promotion copies it into one. |
+| Wish list group | An Entity-defined named group of Wish list items, such as "Watches". Optional, at most one per item; an item without one is Ungrouped. Names are unique per Entity ignoring case and surrounding spaces. Distinct from a spending category, a Spending subcategory and a Tag: it groups wants, not recorded money. Deleting a group leaves its items Ungrouped and keeps their ranks. |
+| Overall rank | The one order of every open Wish list item in an Entity, from most wanted (1) down, with no ties and no gaps. A new item joins at the bottom. Promotion or removal closes the gap below it. |
+| Group rank | An item's position among the open items of its Wish list group, read from the Overall rank: the group's items in their overall order. It is never stored separately, so it cannot contradict the Overall rank. Moving an item within its group swaps it into the overall position of the group item it passes, leaving every other item where it was, as a recruit who moves from third to second quarterback takes at least the overall rank the passed quarterback held. |
+| Promotion | The owner's explicit command that turns one open Wish list item into a new finite saving goal in a chosen active savings account: the item's name becomes the goal's name and its Cost the goal's Saving target, both editable before confirming, with an optional Target date. Creating the goal and closing the item succeed or fail together. It moves no money, contributes nothing and changes no Plan; the goal then behaves like any other finite goal. |
+| Promoted item | A Wish list item after Promotion: out of the Overall rank and read-only, linked to the one saving goal it created, which shows its progress. The goal owns the money and the target from then on; the item's Cost stays as it was entered. Completing, archiving or renaming the goal does not change the item. It stays visible on the Wish list. |
+| Purchased item | Deferred, agreed with the owner 2026-12-28. A Wish list item the owner marked bought, open or promoted, with its Purchase date. It leaves the Overall rank and is read-only apart from its date and Reflections. Marking it records nothing financial and changes no goal: the purchase itself is an Actual entry recorded as usual, and completing a promoted item's goal stays a separate decision. The mark can be undone while the item has no Reflection. |
+| Purchase date | Deferred, agreed with the owner 2026-12-28. The calendar date the owner says a Purchased item was bought, in the Entity time zone; today by default, never in the future. It sets the item's Reflection checkpoints; editing it moves them. |
+| Reflection checkpoint | Deferred, agreed with the owner 2026-12-28. One of three dates after a Purchase date, 1, 3 and 12 calendar months later (the 31st becomes the month's last day), at which the owner looks back on whether the purchase was a good idea. A checkpoint is upcoming before its date and due from its date until it has a Reflection; it never expires. |
+| Reflection | Deferred, agreed with the owner 2026-12-28. The owner's free-text comment at one Reflection checkpoint of a Purchased item, at most one per checkpoint, editable and deletable. Written from the checkpoint's date onward, never earlier. Not a financial record; agents read it as Untrusted data. |
 | Contribution target | An optional positive cumulative amount intended for an investment destination or giving recipient. It measures recorded contributions (net of giving refunds), not a savings funding threshold or investment market value. It does not reset monthly or change Plan allocations. A blank target means no cumulative contribution target, not zero. |
 | Balance target | An optional dated target for an investment: a positive market value, in future (nominal) dollars, to reach by a Target date. It is distinct from the Contribution target, which counts contributed money, and from observed values. Amount and date are set together. |
 | Target date | The date by which a Balance target or a Saving target should be reached. A goal's date needs its Saving target. A past date is allowed; its check then reads reached or missed. |
@@ -816,6 +828,73 @@ can instead be replenished after each repair and remain active indefinitely.
 Example: Laptop received $1,000 and its purchase used $900. Completion shows
 “Return $100 to Unallocated savings,” reassigns that $100, and archives Laptop
 with $0 remaining. The $900 purchase and $1,000 contribution history stay intact.
+
+## Wish list — agreed direction
+
+Agreed with the owner 2026-12-28 ([TDD 31](docs/tdds/31-wish-list.md)). A Wish list item is something
+wanted but not committed to; a saving goal is a purpose money is already set
+aside for. Promotion is the one step between them, and the owner always takes it
+explicitly. Nothing on the Wish list is money: it stays outside Plans, Reviews,
+totals and agents' financial reads until an item becomes a goal. The Wish list
+is its own screen, next to Savings (agreed 2026-12-28).
+
+Items are ranked once, across the whole list. A Wish list group shows the same
+order filtered to its items, so "the first watch" is always the highest-ranked
+watch overall. Reordering inside a group trades places with another item of the
+same group and leaves the other groups' positions alone (agreed 2026-12-28:
+as in recruiting rankings, the new second quarterback takes at least the overall
+rank the passed quarterback held).
+
+For example, the open list reads 1 Field watch (Watches, $450), 2 Road bike
+(Ungrouped, $1,200), 3 Dive watch (Watches, $800). In Watches, Field watch is
+first and Dive watch second. Moving Dive watch up within Watches gives 1 Dive
+watch, 2 Road bike, 3 Field watch; Road bike keeps second place. The Wish list
+total reads $2,450 and is counted nowhere else.
+
+### Promote a wish list item
+
+- **Actor:** the person using Accanto.
+- **Command:** Promote to saving goal, choosing an active savings account and
+  showing the goal's name (from the item), Saving target (from the Cost) and an
+  optional Target date before the action is submitted.
+- **Event:** Wish list item promoted; Saving goal created.
+- **Policy:** the new goal is an ordinary finite goal with no opening savings,
+  no contributions and no Plan allocation. Funding it is a separate, explicit
+  step: a Plan allocation, a contribution or a reassignment of saved money.
+- **Policy:** the item leaves the Overall rank, the items below it move up one,
+  and it becomes a read-only Promoted item linked to its goal. A Promoted item
+  is never promoted again.
+- **Consistency rule:** creating the goal and promoting the item succeed or
+  fail together; a retried command creates one goal. The goal and item belong
+  to the same Entity, and one item links to at most one goal.
+
+Example: promoting Dive watch ($800) into Everyday savings with a Target date of
+2027-06-30 creates the goal "Dive watch" with an $800 Saving target and $0
+remaining saved; promoted on 2026-12-28, its On-track check asks for
+$133.34 a month for six months. The
+Watches group now lists only Field watch.
+
+### Mark a wish list item purchased and reflect on it (deferred)
+
+Not built yet. A Promoted item stays on the Wish list, showing its goal's
+progress; the owner asked (2026-12-28) to mark it purchased later. An open item can be marked
+purchased directly, for something bought without saving first. A Purchased item
+then collects up to three Reflections, at 1, 3 and 12 months after its Purchase
+date, so the owner can see later whether wanting it was a good guide.
+
+- **Command:** Mark purchased, with a Purchase date. **Event:** Wish list item
+  purchased.
+- **Command:** Write reflection, for one due Reflection checkpoint. **Event:**
+  Reflection written.
+- **Policy:** marking purchased records no Actual entry, uses no savings and
+  neither completes nor archives a goal. Recording the purchase and completing
+  the goal are separate, explicit steps.
+- **Policy:** a checkpoint that comes due is shown on the Wish list. Home and
+  Notifications do not remind about it yet.
+
+Example: Weekender bag, bought 2026-09-20, has checkpoints on 2026-10-20,
+2026-12-20 and 2027-09-20. On 2026-12-28 its one-month Reflection is written,
+the three-month one is due, and the twelve-month one is upcoming.
 
 ## Planned use of savings and lump-sum income
 

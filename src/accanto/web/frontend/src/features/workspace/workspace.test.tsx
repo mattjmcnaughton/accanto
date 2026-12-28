@@ -247,6 +247,7 @@ it("gives the phone tabs to daily screens and groups the rest in More", async ()
     "Money system",
     "Projections",
     "Savings",
+    "Wish list",
     "Investments",
     "Debts",
     "Giving",

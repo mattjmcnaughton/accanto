@@ -24,6 +24,7 @@ Screen = Literal[
     "alerts",
     "projections",
     "savings",
+    "wishlist",
     "investments",
     "giving",
     "loans",

@@ -1295,6 +1295,28 @@ async def write(
             response = await write_alert(
                 session, entity, operation, payload, target, audit
             )
+        elif operation in {
+            "create_wish_list_group",
+            "edit_wish_list_group",
+            "delete_wish_list_group",
+        }:
+            from accanto.services.wish_list import write_group
+
+            response = await write_group(
+                session, entity, operation, payload, target, audit
+            )
+        elif operation in {
+            "create_wish_list_item",
+            "edit_wish_list_item",
+            "delete_wish_list_item",
+            "rank_wish_list_item",
+            "promote_wish_list_item",
+        }:
+            from accanto.services.wish_list import write_item
+
+            response = await write_item(
+                session, entity, operation, payload, target, audit
+            )
         elif operation in {"create_schedule", "edit_schedule"}:
             from accanto.services.schedules import write_schedule
 
