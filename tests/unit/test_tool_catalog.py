@@ -19,6 +19,7 @@ CATALOG_NAMES = [
     "list_tags",
     "list_spending_subcategories",
     "list_spending_alerts",
+    "list_wish_list",
     "list_savings",
     "list_destinations",
     "list_debts",
@@ -83,6 +84,12 @@ CATALOG_NAMES = [
     "save_spending_alert",
     "delete_spending_alert",
     "save_money_system_version",
+    "save_wish_list_group",
+    "delete_wish_list_group",
+    "save_wish_list_item",
+    "delete_wish_list_item",
+    "rank_wish_list_item",
+    "promote_wish_list_item",
     "save_routine",
 ]
 

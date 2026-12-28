@@ -49,7 +49,7 @@ configuration is implicitly authorized by the local implementation.
    head`; for an existing database, use the same additive upgrade path. Do not
    reset, recreate, truncate or downgrade a populated database to repair startup.
    Serialize migrations and hold traffic if compatibility is uncertain. The current
-   supported revision is `7i055`.
+   supported revision is `7l058`.
 3. Create/configure a distinct runtime login through the provider's approved secret
    path. It must own no tables/schema, have no superuser/BYPASSRLS/role administration,
    and have no inherited privileged roles or ability to disable triggers. Apply the
@@ -293,6 +293,14 @@ false). Additive, no backfill, no new tables or sequences, so no grant changes.
 `7h054` code selects the settings row by its known keys and inserts without the
 column, which takes its default, so rolling the application back only stops
 lookups. The downgrade drops the setting.
+`7l058` adds the Wish list ([TDD 31](../tdds/31-wish-list.md)): new tables
+`wish_list_group` and `wish_list_item`. Additive, no backfill; `7k057` code never
+reads them. Reapply the runtime grants so `accanto_app` can use the new tables and
+their identity sequences:
+`GRANT SELECT, INSERT, UPDATE, DELETE ON wish_list_group, wish_list_item TO accanto_app;`
+`GRANT USAGE, SELECT ON SEQUENCE wish_list_group_id_seq, wish_list_item_id_seq TO accanto_app;`
+(or rerun the whole recipe). The downgrade drops the wish list; goals it
+promoted stay as ordinary goals.
 These are compatibility prerequisites, not
 proof every older app is safe. An earlier image's `/readyz` either accepts any
 revision or pins `5k019` and refuses `5l020`; neither answer is the compatibility

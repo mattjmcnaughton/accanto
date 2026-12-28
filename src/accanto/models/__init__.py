@@ -13,3 +13,4 @@ from accanto.models import refunds as refunds
 from accanto.models import routines as routines
 from accanto.models import schedules as schedules
 from accanto.models import spending_alerts as spending_alerts
+from accanto.models import wish_list as wish_list

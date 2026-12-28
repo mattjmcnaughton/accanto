@@ -362,6 +362,13 @@ async def list_spending_alerts(ctx, entity_id, args, key):
         )
 
 
+async def list_wish_list(ctx, entity_id, args, key):
+    from accanto.services.wish_list import read_wish_list
+
+    async with ctx.sessions() as session:
+        return t.project_wish_list(await read_wish_list(session, ctx.actor, entity_id))
+
+
 async def list_savings(ctx, entity_id, args, key):
     async with ctx.sessions() as session:
         return t.project_savings(await read_accounts(session, ctx.actor, entity_id))
@@ -1346,6 +1353,81 @@ def build_delete_spending_alert(args: t.DeleteSpendingAlert):
     )
 
 
+def build_wish_list_group(args: t.SaveWishListGroup):
+    if args.id:
+        _kind_of(args.values, t.WishListGroupEdit, "edit (with expected_revision)")
+        return (
+            Command("edit_wish_list_group", _json(args.values), args.id),
+            f"Rename a wish list group to {args.values.name}",
+        )
+    _kind_of(args.values, t.WishListGroupInput, "create")
+    return (
+        Command("create_wish_list_group", _json(args.values)),
+        f"Add wish list group {args.values.name}",
+    )
+
+
+def build_delete_wish_list_group(args: t.DeleteRecord):
+    return (
+        Command(
+            "delete_wish_list_group",
+            {"expected_revision": args.expected_revision},
+            args.id,
+        ),
+        "Delete a wish list group; its items become Ungrouped",
+    )
+
+
+def build_wish_list_item(args: t.SaveWishListItem):
+    if args.id:
+        _kind_of(args.values, t.WishListItemEdit, "edit (with expected_revision)")
+        return (
+            Command("edit_wish_list_item", _json(args.values), args.id),
+            f"Edit wish list item {args.values.name}",
+        )
+    _kind_of(args.values, t.WishListItemInput, "create")
+    return (
+        Command("create_wish_list_item", _json(args.values)),
+        f"Add {args.values.name} ({args.values.cost}) to the wish list",
+    )
+
+
+def build_delete_wish_list_item(args: t.DeleteRecord):
+    return (
+        Command(
+            "delete_wish_list_item",
+            {"expected_revision": args.expected_revision},
+            args.id,
+        ),
+        "Remove an item from the wish list",
+    )
+
+
+def build_rank_wish_list_item(args: t.RankWishListItem):
+    where = (
+        f"#{args.group_rank} in its group"
+        if args.group_rank is not None
+        else f"#{args.overall_rank} overall"
+    )
+    return (
+        Command(
+            "rank_wish_list_item", args.model_dump(mode="json", exclude={"id"}), args.id
+        ),
+        f"Move a wish list item to {where}",
+    )
+
+
+def build_promote_wish_list_item(args: t.PromoteWishListItem):
+    return (
+        Command(
+            "promote_wish_list_item",
+            args.model_dump(mode="json", exclude={"id"}),
+            args.id,
+        ),
+        f"Promote {args.name} to a saving goal with a {args.target} target",
+    )
+
+
 def build_delete_tag(args: t.DeleteTag):
     return (
         Command("delete_tag", {"expected_revision": args.expected_revision}, args.id),
@@ -1829,6 +1911,15 @@ CATALOG: tuple[CatalogTool, ...] = (
         t.NoInput,
         t.SpendingAlertList,
         list_spending_alerts,
+    ),
+    _read(
+        "list_wish_list",
+        "The wish list: groups, open items most wanted first with cost, overall "
+        "and group rank, and items promoted to saving goals with the goal's "
+        "progress. Costs are estimates, not money; the total counts nowhere else.",
+        t.NoInput,
+        t.WishListInfo,
+        list_wish_list,
     ),
     _read(
         "list_savings",
@@ -2325,6 +2416,48 @@ CATALOG: tuple[CatalogTool, ...] = (
         "stay unchanged. Follows the Agent mode.",
         t.SaveMoneySystemVersion,
         build_money_system_version,
+    ),
+    _write(
+        "save_wish_list_group",
+        "Add a wish list group, such as Watches, or rename one. Names are unique.",
+        t.SaveWishListGroup,
+        build_wish_list_group,
+    ),
+    _write(
+        "delete_wish_list_group",
+        "Delete a wish list group; its items become Ungrouped and keep their ranks.",
+        t.DeleteRecord,
+        build_delete_wish_list_group,
+        "delete",
+    ),
+    _write(
+        "save_wish_list_item",
+        "Add an item to the bottom of the wish list with its estimated cost and "
+        "optional group and note, or edit an open item.",
+        t.SaveWishListItem,
+        build_wish_list_item,
+    ),
+    _write(
+        "delete_wish_list_item",
+        "Remove an open item from the wish list.",
+        t.DeleteRecord,
+        build_delete_wish_list_item,
+        "delete",
+    ),
+    _write(
+        "rank_wish_list_item",
+        "Move an open wish list item to a rank overall, or within its group, "
+        "where it trades overall places with the group item it passes.",
+        t.RankWishListItem,
+        build_rank_wish_list_item,
+    ),
+    _write(
+        "promote_wish_list_item",
+        "Turn an open wish list item into a finite saving goal in an active "
+        "savings account, with a Saving target (usually its cost) and an optional "
+        "target date. It moves no money and leaves the ranking.",
+        t.PromoteWishListItem,
+        build_promote_wish_list_item,
     ),
     _write(
         "save_routine",

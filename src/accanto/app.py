@@ -38,6 +38,7 @@ from accanto.routers import (
     spending_alerts,
     spending_subcategories,
     tags,
+    wish_list,
 )
 from accanto.services import inbox_proposals
 from accanto.services.access import RejectionError
@@ -202,6 +203,7 @@ def create_app() -> FastAPI:
     app.include_router(tags.router)
     app.include_router(spending_subcategories.router)
     app.include_router(spending_alerts.router)
+    app.include_router(wish_list.router)
     app.include_router(money_system.router)
     app.include_router(balances.router)
     app.include_router(api_keys.router)

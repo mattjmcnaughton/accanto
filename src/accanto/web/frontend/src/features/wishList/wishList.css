@@ -1,0 +1,116 @@
+/* Wish list: ranked rows, group sections and promoted goal cards. Colors from ui/tokens.css. */
+.wl-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.wl-row {
+  cursor: grab;
+}
+.wl-row.dragging {
+  opacity: 0.45;
+}
+.wl-row b {
+  font-weight: 600;
+}
+.wl-grip {
+  color: var(--ink3);
+  letter-spacing: -3px;
+  font-size: 13px;
+  user-select: none;
+}
+.wl-rank {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--wash);
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 650;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.wl-row .a {
+  font-variant-numeric: tabular-nums;
+}
+.wl-move {
+  display: flex;
+  gap: 2px;
+}
+.wl-move .icon-btn:disabled {
+  opacity: 0.3;
+}
+.wl-up .ico {
+  transform: rotate(180deg);
+}
+.wl-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 32px;
+}
+.wl-not-money {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wl-promoted-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.wl-promoted-top b {
+  font-weight: 600;
+}
+.wl-fig {
+  margin-top: 6px;
+}
+.wl-fig small {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink3);
+}
+.wl-meter {
+  margin: 9px 0 6px;
+}
+@media (max-width: 640px) {
+  .wl-row {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px 10px;
+  }
+  .wl-row .t {
+    flex-basis: calc(100% - 120px);
+  }
+  .wl-grip {
+    display: none;
+  }
+  .wl-move {
+    margin-left: 30px;
+  }
+  .wl-move + .btn {
+    margin-left: auto;
+  }
+  .wl-not-money {
+    margin-left: 0;
+  }
+  .wl .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.wl-group-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-self: center;
+}
+.wl-group-actions .btn {
+  margin-left: 0;
+}
+.wl-left {
+  margin-right: auto;
+}
