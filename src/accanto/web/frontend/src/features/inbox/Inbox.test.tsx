@@ -1046,6 +1046,16 @@ it("c writes the owner's note, Enter saves it with the item's revision, and sear
       );
     return new Response("[]");
   });
+  // Press c as soon as the cursor's item shows, before any later task runs.
+  const pressed = new Promise<void>((resolve) => {
+    const shown = new MutationObserver(() => {
+      if (!document.querySelector(".ix-d-t")?.textContent?.includes("Example Coffee Cart")) return;
+      shown.disconnect();
+      fireEvent.keyDown(document.body, { key: "c" });
+      resolve();
+    });
+    shown.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
   render(
     <Inbox
       entity={session.entities[0]}
@@ -1058,8 +1068,7 @@ it("c writes the owner's note, Enter saves it with the item's revision, and sear
       credentials={async () => session}
     />,
   );
-  await screen.findByText("Example Coffee Cart", { selector: ".ix-d-t" });
-  fireEvent.keyDown(document.body, { key: "c" });
+  await pressed;
   const note = (await screen.findByRole("textbox", { name: /Your note/ })) as HTMLTextAreaElement;
   expect(document.activeElement).toBe(note);
   fireEvent.change(note, { target: { value: "  A gift card for a friend.  " } });

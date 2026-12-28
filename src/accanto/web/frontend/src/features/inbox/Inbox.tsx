@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type BrowserSession, type LoadState } from "../../lib/api";
 import { destinations } from "../../lib/destinations";
 import {
@@ -983,9 +983,11 @@ export function Inbox(
     return true;
   }
 
-  // A note being written belongs to the item or selection it was opened on.
+  // A note being written belongs to the item or selection it was opened on. Closed in the
+  // commit that moves the cursor: a passive effect could run after a c pressed meanwhile
+  // and close the note it opened.
   // biome-ignore lint/correctness/useExhaustiveDependencies: Close it when the cursor or selection moves.
-  useEffect(() => setNoting(null), [current?.id, chosen.length]);
+  useLayoutEffect(() => setNoting(null), [current?.id, chosen.length]);
 
   // Proposal run ----------------------------------------------------------------
   // biome-ignore lint/correctness/useExhaustiveDependencies: Poll while a run is active.
