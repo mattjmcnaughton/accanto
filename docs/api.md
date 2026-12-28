@@ -1380,7 +1380,7 @@ point it at the fake server in `tests/fakes/ynab_server.py`.
 | POST | `/sources/{source_id}/sync` | Fetch changes since the stored cursor and stage the cleared ones; returns counts (`added`, `changed`, `removed`, `conflicts`, `unchanged`, `ignored`, and `uncleared`: new transactions not staged because they are still uncleared). Records nothing |
 | POST | `/sources/{source_id}/sync-and-propose` | The sync above, then starts the proposal run below. Returns the sync result plus `proposals` (the run view) and `proposal_error` (`{code, message}` when the run cannot start, such as `agent_disabled` or `read_only`; the sync still stands). The MCP has no counterpart: an MCP agent calls `sync_source`, then proposes with `set_proposals` |
 | GET | `/inbox?status=&month=YYYY-MM-01&source=&proposed=&limit=` | Staged transactions (default: all but removed and split originals), oldest first, with source facts, proposal, rejections and revision; `proposed=true` keeps only items with a proposal, `false` only items without one; `limit` (1–500) returns the first items, to work in chunks |
-| GET | `/inbox/linked-entries` | `{entries, purchases}`: assignment and tag summaries for entries linked to non-removed Inbox items, and purchase labels for their recorded or proposed refunds. Excludes deleted entries. |
+| GET | `/inbox/linked-entries` | `{entries, purchases}`: financial date, assignment and tag summaries for entries linked to non-removed Inbox items, and purchase labels for their recorded or proposed refunds. Excludes deleted entries. |
 | GET | `/inbox/{item_id}/refund-candidates?q=` | Up to 50 eligible purchases for this inflow, same payee first then most recent. Filters by note, ISO date or amount before limiting. Recording rechecks the remaining refundable amount. |
 | POST | `/inbox/proposal-run` | `202`; starts the built-in agent's proposal run over every waiting item without a proposal, or returns the active run. Records nothing. Needs the agent on and an Agent mode other than Read only (`agent_disabled`, `read_only`); a browser session or API key (`proposal_run_credential` otherwise) |
 | GET | `/inbox/proposal-run` | `{run, waiting, proposed, needs_you, chunk, blocked}`: the latest run (`state` queued, running, succeeded, failed or cancelled; `steps`; `counts` proposed, needs_you, failed; `error_code`) and the waiting items' proposal counts; `blocked` is `agent_disabled` or `read_only` when no run can start now, else null |
@@ -1389,7 +1389,7 @@ point it at the fake server in `tests/fakes/ynab_server.py`.
 | PUT | `/inbox/{item_id}/proposal` | Set a proposal (replaces any earlier one) |
 | DELETE | `/inbox/{item_id}/proposal` | `{expected_revision}`; clear it |
 | PUT | `/inbox/proposals` | `{proposals: [{item_id, ...proposal}]}`; per-item outcomes |
-| POST | `/inbox/{item_id}/record` | `{expected_revision, completion?}`; records from the proposal, or from `completion`, which replaces it |
+| POST | `/inbox/{item_id}/record` | `{expected_revision, completion?}`; records from the proposal, or from `completion`, which replaces it and may add `financial_date` |
 | POST | `/inbox/record` | `{items: [{item_id, expected_revision, completion?}]}` (up to 200); validates in request order and commits accepted entries, audit and retry outcomes together. Each rejected item reports its own reason. |
 | POST | `/inbox/{item_id}/skip`, `/unskip` | `{expected_revision}`; ignore an item (the UI calls status `skipped` Ignored) or return it to waiting. A re-sync of the same transaction keeps it ignored |
 | POST | `/inbox/{item_id}/undo` | `{expected_revision}`; soft-deletes the recorded entry through its normal delete command; the item waits again |
@@ -1412,7 +1412,10 @@ investment or giving recipient UUID, or `"unassigned"`; optional for guilt-free
 spending, where none means Unassigned), `funding` (`"income"` or a saving goal UUID),
 `refund_of` (a purchase entry UUID), or `skip: true`, optional `tag_ids` (not
 with `refund_of` or `skip`), plus `rationale` and
-`expected_revision`. Setting a proposal checks its shape and that every reference
+`expected_revision`. A record `completion` may also set `financial_date` (ISO
+date): the actual entry records it instead of the staged transaction's own date,
+which decides the month it counts toward; the item keeps the source's date. A
+proposal never takes one, and it cannot accompany `skip`. Setting a proposal checks its shape and that every reference
 exists in the Entity, then runs the record command's checks as a dry run and
 stores any rejection in `proposal_rejection` without failing the request. It never
 writes actual entries. `proposed_by` records the User, interface and time.

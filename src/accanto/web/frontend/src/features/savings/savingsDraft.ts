@@ -1,3 +1,4 @@
+import { decimalToCents, inputMoney, money } from "../../lib/format";
 import { USD_AMOUNT } from "../../lib/money";
 import type { WriteSpec } from "../../lib/monthly";
 import { type Goal, type SavingsAccount, type SavingsMovement, savings } from "../../lib/savings";
@@ -54,6 +55,8 @@ export type Draft =
       goal: string;
       amount: string;
       note: string;
+      /** Set while matching an account total: goal and amount then hold its Unallocated reconciliation. */
+      match?: { account: SavingsAccount; bank: string };
     };
 
 export type GoalEdit = Extract<Draft, { type: "goal" }>;
@@ -69,6 +72,45 @@ export function cents(value: string): number | null {
   return Number(whole) * 100 + Number(part.padEnd(2, "0"));
 }
 export const hasMoney = (amount: string) => (cents(amount) ?? 0) > 0;
+
+/**
+ * Matching an account to its bank balance corrects only its Unallocated savings, in cents:
+ * the difference from the recorded account total and Unallocated's resulting known amount.
+ * Null while the bank balance is not a USD amount.
+ */
+export function accountMatch(
+  account: SavingsAccount,
+  bank: string,
+): { unallocated: Goal; difference: number; known: number } | null {
+  const unallocated = account.goals.find((g) => g.role === "unallocated");
+  const balance = cents(bank);
+  if (!unallocated || balance === null) return null;
+  const difference = balance - (decimalToCents(account.balance) ?? 0);
+  return {
+    unallocated,
+    difference,
+    known: (decimalToCents(unallocated.remaining_saved) ?? 0) + difference,
+  };
+}
+
+/** A match draft as an ordinary reconciliation of the account's Unallocated goal, dated today. */
+export function matchDraft(
+  draft: MovementEdit,
+  account: SavingsAccount,
+  bank: string,
+  today: string,
+): MovementEdit {
+  const result = accountMatch(account, bank);
+  return {
+    ...draft,
+    action: "reconciliation",
+    // The recorded total on screen is today's, so the correction is dated today.
+    date: today,
+    goal: account.goals.find((g) => g.role === "unallocated")?.uuid ?? "",
+    amount: result && result.known >= 0 ? inputMoney(result.known) : "",
+    match: { account, bank },
+  };
+}
 
 export function draftKey(draft: Draft): string {
   switch (draft.type) {
@@ -199,6 +241,14 @@ export function problem(draft: Draft, goalAccount: (goalId: string) => string | 
     case "movement": {
       if (!draft.date) return "Enter a financial date.";
       if (draft.note.length > 2000) return "Keep the note within 2000 characters.";
+      if (draft.match) {
+        const result = accountMatch(draft.match.account, draft.match.bank);
+        if (!result) return "Enter the bank balance as a USD amount.";
+        if (result.difference === 0) return "The bank balance already matches the account total.";
+        if (result.known < 0)
+          return `Unallocated holds ${money(result.known - result.difference)}, less than the ${money(-result.difference)} shortfall. Reconcile a goal instead.`;
+        return "";
+      }
       if (draft.action === "reconciliation")
         return !draft.goal
           ? "Choose the goal to reconcile."

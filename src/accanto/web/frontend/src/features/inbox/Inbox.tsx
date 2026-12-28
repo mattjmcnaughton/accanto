@@ -3,6 +3,7 @@ import { ApiError, type BrowserSession, type LoadState } from "../../lib/api";
 import { destinations } from "../../lib/destinations";
 import {
   decimalToCents,
+  fmtDate,
   fmtDay,
   fmtMonth,
   fmtShort,
@@ -53,6 +54,7 @@ import {
   isReadyToAssign,
   isSplittable,
   lineName,
+  movedDate,
   precheck,
   purchaseLabel,
   readable,
@@ -417,11 +419,13 @@ export function Inbox(
   const shownAs = (it: StagedTransaction): Completion => {
     if (it.status !== "recorded" && it.status !== "conflict") return effective(it, drafts[it.id]);
     const entry = choices.entries.find((e) => e.uuid === it.actual_entry_id);
+    const financial_date = entry?.financial_date ?? null;
     return entry?.refund_of
-      ? { refund_of: entry.refund_of }
+      ? { refund_of: entry.refund_of, financial_date }
       : {
           category: entry?.category ?? null,
           funding: entry?.funding_goal_id ?? null,
+          financial_date,
         };
   };
   // Every item is loaded already, so search filters in the browser with no request (§9).
@@ -944,7 +948,7 @@ export function Inbox(
         editing(false);
         return true;
       }
-      if (["1", "2", "3", "4", "5", "6", "a", "f", "t", "r", "c"].includes(key)) return false;
+      if (["1", "2", "3", "4", "5", "6", "a", "f", "t", "r", "c", "d"].includes(key)) return false;
     }
     switch (key) {
       case "Enter":
@@ -1048,6 +1052,11 @@ export function Inbox(
   function setDraft(next: Record<string, Completion>) {
     setDrafts((d) => ({ ...d, ...next }));
     setHints((h) => Object.fromEntries(Object.entries(h).filter(([id]) => !(id in next))));
+  }
+  /** The owner's financial date for the entry; YNAB's own date (or none) clears it. */
+  function setDate(it: StagedTransaction, iso: string | null) {
+    const { financial_date: _, ...c } = effective(it, drafts[it.id]);
+    setDraft({ [it.id]: iso && iso !== it.financial_date ? { ...c, financial_date: iso } : c });
   }
   /** Set one category on the current item, or on every selected item. */
   function setCategory(its: StagedTransaction[], category: InboxCategory) {
@@ -1560,6 +1569,10 @@ export function Inbox(
             tone: "warn",
           });
         return setSplitForm({ it: current, lines: ["", ""] });
+      case "d":
+        if (!current || !waiting) return notHere();
+        document.getElementById("ix-date")?.focus();
+        return;
       case "?":
         return setHelp(true);
       case "Escape":
@@ -1971,6 +1984,7 @@ export function Inbox(
                       choices={choices}
                       hint={hints[current.id]}
                       press={press}
+                      setDate={(iso) => setDate(current, iso)}
                       note={note}
                     />
                     <button type="button" className="btn quiet" onClick={() => press("Escape")}>
@@ -2181,6 +2195,7 @@ export function Inbox(
                 choices={choices}
                 hint={hints[current.id]}
                 press={press}
+                setDate={(iso) => setDate(current, iso)}
                 note={note}
               />
             ) : held.length ? null : (
@@ -2214,6 +2229,7 @@ export function Inbox(
                 ? [
                     [["1–6"], "Category"],
                     [["a", "f", "t", "r"], "Pickers"],
+                    [["d"], "Financial date"],
                     [["Enter"], "Record and continue"],
                     [["s"], "Ignore"],
                     [["Esc"], "Back to flow"],
@@ -2255,6 +2271,7 @@ export function Inbox(
                     [["f"], "Paid from"],
                     [["r"], "Refund"],
                     [["t"], "Tags"],
+                    [["d"], "Financial date"],
                     [["c"], "Note"],
                     [["s"], "Ignore"],
                     [["x"], "Select"],
@@ -2428,6 +2445,7 @@ const ItemRow = memo(function ItemRow({
   inWaiting: boolean;
 }) {
   const s = summary(it, c, choices);
+  const moved = movedDate(it, c);
   const kid = Boolean(it.parent_ref) && inWaiting;
   const proposed = it.status === "waiting" && it.proposal && !hint && !it.rejection;
   return (
@@ -2470,6 +2488,14 @@ const ItemRow = memo(function ItemRow({
             <span className="chip warn">Proposal rejected</span>
           )}
           {it.schedule && <span className="chip">Scheduled</span>}
+          {moved && (
+            <span
+              className="chip warn"
+              title={`${it.status === "waiting" ? "Will record" : "Recorded"} for ${fmtDate(moved)}. YNAB's date is ${fmtDate(it.financial_date)}.`}
+            >
+              Moved to {fmtShort(moved)}
+            </span>
+          )}
           {it.pair && it.status === "waiting" && <span className="chip warn">Same money?</span>}
           {!it.approved && <span className="chip">Unapproved</span>}
           {!it.cleared && <span className="chip">Uncleared</span>}
@@ -2488,7 +2514,7 @@ const ItemRow = memo(function ItemRow({
           )}
         </div>
         <small>
-          <b>{s.text}</b>
+          {fmtDay(it.financial_date)} · <b>{s.text}</b>
           {proposed && it.proposal?.rationale && (
             <>
               {" "}
@@ -2610,6 +2636,7 @@ function Detail({
   choices,
   hint,
   press,
+  setDate,
   note,
 }: {
   it: StagedTransaction;
@@ -2618,9 +2645,12 @@ function Detail({
   choices: Choices;
   hint?: string;
   press: (key: string) => void;
+  setDate: (iso: string | null) => void;
   note: NoteEdit;
 }) {
   const waiting = it.status === "waiting";
+  const moved = movedDate(it, c);
+  const dateInput = useRef<HTMLInputElement>(null);
   const inflow = isInflow(it);
   const category = c.category ? CATEGORY[c.category] : null;
   const purchase = c.refund_of ? choices.purchases.find((x) => x.uuid === c.refund_of) : null;
@@ -2823,6 +2853,61 @@ function Detail({
                 : null,
               c.tag_ids?.length ? undefined : "Optional",
             ))}
+      {waiting && !c.skip ? (
+        <div className={`ix-fld ix-date-fld${moved ? " moved" : ""}`}>
+          <Key k="d" />
+          <span>
+            <label className="fl" htmlFor="ix-date">
+              Financial date
+            </label>
+            {/* Uncontrolled: React rewriting a date input mid-typing resets the browser's
+                place in it. A partly typed date reads as empty and changes nothing. */}
+            <input
+              key={it.id}
+              ref={dateInput}
+              id="ix-date"
+              type="date"
+              required
+              defaultValue={c.financial_date ?? it.financial_date}
+              onChange={(e) => e.target.value && setDate(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === "Escape") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+            <span className="fx">
+              {moved ? (
+                <>
+                  Counts toward {fmtMonth(moved.slice(0, 7))}. YNAB's date is{" "}
+                  {fmtDate(it.financial_date)}.{" "}
+                  <button
+                    type="button"
+                    className="ix-link"
+                    onClick={() => {
+                      if (dateInput.current) dateInput.current.value = it.financial_date;
+                      setDate(null);
+                    }}
+                  >
+                    Use YNAB's date
+                  </button>
+                </>
+              ) : (
+                "YNAB's date. Change it to count the entry toward another month."
+              )}
+            </span>
+          </span>
+        </div>
+      ) : (
+        moved &&
+        field(
+          "d",
+          "Financial date",
+          fmtDate(moved),
+          `Recorded instead of YNAB's date, ${fmtDate(it.financial_date)}.`,
+        )
+      )}
       <div className="ix-do">
         {waiting ? (
           <>
@@ -3208,6 +3293,10 @@ const HELP: Array<[string, string]> = [
   ["f", "Choose what it was paid from: current income or a saving goal."],
   ["t", "Add or remove tags. A refund carries its purchase's tags."],
   ["r", "Link an inflow as a refund from ranked purchase candidates."],
+  [
+    "d",
+    "Change the financial date the actual entry records, such as to count it toward the next month. YNAB's date stays the default; Enter or Esc leaves the date.",
+  ],
   [
     "c",
     "Write a note: context, or why the proposal is wrong. With a selection, one note for all of them. In the note, Enter saves, Shift Enter adds a line, Esc cancels. Recording keeps it on the actual entry.",

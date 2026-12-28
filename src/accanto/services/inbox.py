@@ -103,7 +103,9 @@ def dto_payload(model, fields: dict, mode="python") -> dict:
 
 
 def completion_of(proposal: dict | None) -> Completion:
+    """A stored proposal or a JSON record completion; only the latter has a date."""
     p = proposal or {}
+    day = p.get("financial_date")
     return Completion(
         category=p.get("category"),
         assignment=p.get("assignment"),
@@ -111,6 +113,7 @@ def completion_of(proposal: dict | None) -> Completion:
         refund_of=p.get("refund_of"),
         skip=bool(p.get("skip")),
         tag_ids=tuple(p.get("tag_ids") or ()),
+        financial_date=date.fromisoformat(day) if day else None,
     )
 
 
@@ -309,6 +312,7 @@ async def linked_entries(session, token, entity_uuid):
         purchases = await entry_snapshots(session, rows.mappings().all())
         fields = (
             "uuid",
+            "financial_date",
             "category",
             "refund_of",
             "funding_goal_id",
@@ -1200,14 +1204,7 @@ async def record(session, token, entity_uuid, item_uuid, request_key, body, **ex
     hook = RecordHook(
         item_uuid,
         body["expected_revision"],
-        Completion(
-            **{
-                k: v for k, v in completion.items() if k not in {"rationale", "tag_ids"}
-            },
-            tag_ids=tuple(completion.get("tag_ids") or ()),
-        )
-        if completion
-        else None,
+        completion_of(completion) if completion else None,
     )
     try:
         return await write(

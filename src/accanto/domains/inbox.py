@@ -56,6 +56,9 @@ class Completion:
     refund_of: str | None = None
     skip: bool = False
     tag_ids: tuple[str, ...] = ()  # Tag UUID strings; a refund takes its purchase's
+    # The owner's financial date for the entry; None keeps the source's date.
+    # Only a record completion sets it, never a proposal.
+    financial_date: date | None = None
 
 
 @dataclass(frozen=True)
@@ -119,7 +122,14 @@ class EntryCommand:
 
 def validate_shape(c: Completion) -> None:
     """Combinations that can never be recorded, independent of the transaction."""
-    if c.skip and (c.category or c.assignment or c.funding or c.refund_of or c.tag_ids):
+    if c.skip and (
+        c.category
+        or c.assignment
+        or c.funding
+        or c.refund_of
+        or c.tag_ids
+        or c.financial_date
+    ):
         raise InboxRejectionError("invalid_proposal", "A skip proposes nothing else.")
     if c.category is not None and c.category not in CATEGORIES:
         raise InboxRejectionError(
@@ -162,7 +172,8 @@ def command_for(facts: StagedFacts, c: Completion) -> EntryCommand:
     inflow = facts.amount > 0
     amount = str(abs(facts.amount))
     note = entry_note(facts.payee, facts.memo, facts.note)
-    base = {"date": facts.financial_date.isoformat(), "amount": amount, "note": note}
+    day = c.financial_date or facts.financial_date
+    base = {"date": day.isoformat(), "amount": amount, "note": note}
     tags = {"tag_ids": list(c.tag_ids)} if c.tag_ids else {}
     if c.refund_of:
         if not inflow:
