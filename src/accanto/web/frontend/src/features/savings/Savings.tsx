@@ -22,11 +22,13 @@ import {
   type MovementEdit,
   type NewGoalEdit,
   accountDraft,
+  accountMatch,
   cents,
   changed,
   draftKey,
   goalDraft,
   hasMoney,
+  matchDraft,
   movementDraft,
   openingRemainder,
   problem,
@@ -160,6 +162,10 @@ export function Savings(p: ScreenProps) {
     accounts.flatMap((account) => account.goals.map((goal) => [goal.uuid, { account, goal }])),
   );
   const goalAccount = (id: string) => goalIndex.get(id)?.account.uuid;
+  // Accounts whose recorded total a bank balance can correct through Unallocated.
+  const matchable = accounts.filter(
+    (a) => a.active && a.goals.some((g) => g.role === "unallocated"),
+  );
   const goalLabel = (id: string) => {
     const found = goalIndex.get(id);
     return found ? `${found.account.name} / ${found.goal.name}` : "—";
@@ -306,7 +312,10 @@ export function Savings(p: ScreenProps) {
       return draft.goal;
     return String((draft as unknown as Record<string, unknown>)[field] ?? "");
   }
-  function apply(draft: Draft, field: CellField, value: string, goalId?: string): Draft {
+  function apply(record: Draft, field: CellField, value: string, goalId?: string): Draft {
+    // A table edit turns an account match into the goal reconciliation it already shows.
+    const draft =
+      record.type === "movement" && field !== "note" ? { ...record, match: undefined } : record;
     if (field === "kind") return { ...draft, goalKind: value } as Draft;
     if (field === "designation" && draft.type === "account")
       return { ...draft, designations: { ...draft.designations, [goalId ?? ""]: value } };
@@ -1028,6 +1037,7 @@ export function Savings(p: ScreenProps) {
     return accounts.find((a) => `a:${a.uuid}` === sidebar)?.name ?? "Savings account";
   }
   function moveForm(draft: MovementEdit) {
+    if (draft.match) return matchForm(draft, draft.match);
     const reconcile = draft.action === "reconciliation";
     const set = (patch: Partial<MovementEdit>) => {
       const next = { ...draft, ...patch };
@@ -1041,11 +1051,19 @@ export function Savings(p: ScreenProps) {
         <Field label="Kind of record">
           <select
             value={draft.action}
-            onChange={(e) => set({ action: e.target.value as MovementEdit["action"] })}
+            onChange={(e) => {
+              if (e.target.value !== "account")
+                return set({ action: e.target.value as MovementEdit["action"] });
+              const from = goalAccount(draft.goal || draft.from);
+              const account =
+                matchable.find((a) => a.uuid === from) ?? (matchable[0] as SavingsAccount);
+              update(matchDraft(draft, account, "", p.entity.today));
+            }}
           >
             <option value="reassignment">Reassign within account</option>
             <option value="transfer">Transfer between accounts</option>
             <option value="reconciliation">Reconcile one goal</option>
+            {matchable.length > 0 && <option value="account">Match account total</option>}
           </select>
         </Field>
         {reconcile ? (
@@ -1100,6 +1118,75 @@ export function Savings(p: ScreenProps) {
     );
   }
 
+  function matchForm(draft: MovementEdit, match: NonNullable<MovementEdit["match"]>) {
+    const result = accountMatch(match.account, match.bank);
+    const set = (account: SavingsAccount, bank: string) =>
+      update(matchDraft(draft, account, bank, p.entity.today));
+    return (
+      <>
+        <Field label="Kind of record">
+          <select
+            value="account"
+            onChange={(e) =>
+              update({
+                ...draft,
+                action: e.target.value as MovementEdit["action"],
+                match: undefined,
+                goal: "",
+                amount: "",
+              })
+            }
+          >
+            <option value="reassignment">Reassign within account</option>
+            <option value="transfer">Transfer between accounts</option>
+            <option value="reconciliation">Reconcile one goal</option>
+            <option value="account">Match account total</option>
+          </select>
+        </Field>
+        <Field label="Account">
+          <select
+            value={match.account.uuid}
+            onChange={(e) => {
+              const account = matchable.find((a) => a.uuid === e.target.value);
+              if (account) set(account, match.bank);
+            }}
+          >
+            {matchable.map((a) => (
+              <option key={a.uuid} value={a.uuid}>
+                {a.name} ({formatMoney(a.balance)} recorded)
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Bank balance today (USD)">
+          <input
+            inputMode="decimal"
+            placeholder="0.00"
+            value={match.bank}
+            onChange={(e) => set(match.account, e.target.value)}
+          />
+        </Field>
+        <dl className="sv-match" aria-label="Account match">
+          <dt>Recorded in Accanto</dt>
+          <dd>{formatMoney(match.account.balance)}</dd>
+          <dt>Difference</dt>
+          <dd>{result ? `${result.difference > 0 ? "+" : ""}${money(result.difference)}` : "—"}</dd>
+        </dl>
+        <p className="note">
+          {result && result.difference !== 0 && result.known >= 0
+            ? `Saves a reconciliation of ${match.account.name} / Unallocated from ${formatMoney(result.unallocated.remaining_saved)} to ${money(result.known)}, dated today. Goals keep their amounts.`
+            : "Corrects the account's Unallocated savings, dated today. Goals keep their amounts."}
+        </p>
+        <Field label="Note (optional)">
+          <input
+            maxLength={2000}
+            value={draft.note}
+            onChange={(e) => update({ ...draft, note: e.target.value })}
+          />
+        </Field>
+      </>
+    );
+  }
   function lifecycleControl(account: SavingsAccount, goal?: Goal) {
     const choices = lifecycleChoices(account, goal);
     if (choices.length === 0) return null;

@@ -512,3 +512,35 @@ it("shows what a dated goal takes to reach, not a projection, and edits its date
     body: { target: "1500.00", target_date: "2027-09-05", expected_revision: 4 },
   });
 });
+
+it("matches an account to its bank balance by reconciling only its Unallocated savings", async () => {
+  serve([account([goal({}), unallocated])]);
+  const p = props();
+  render(<Savings {...p} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Move saved money" }));
+  const dialog = screen.getByRole("dialog", { name: "Move saved money" });
+  fireEvent.change(within(dialog).getByLabelText("Kind of record"), {
+    target: { value: "account" },
+  });
+  const bank = within(dialog).getByLabelText("Bank balance today (USD)");
+  const save = () => fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  // A $60 shortfall is more than Unallocated's $50, so it cannot be absorbed there.
+  fireEvent.change(bank, { target: { value: "40" } });
+  save();
+  expect(within(dialog).getByRole("alert").textContent).toContain("less than the $60.00 shortfall");
+  fireEvent.change(bank, { target: { value: "100.00" } });
+  save();
+  expect(within(dialog).getByRole("alert").textContent).toContain("already matches");
+  expect(p.save).not.toHaveBeenCalled();
+  // The difference shows before saving, against the recorded account total, not Unallocated.
+  fireEvent.change(bank, { target: { value: "80.5" } });
+  const match = within(dialog).getByLabelText("Account match");
+  expect(match.textContent).toContain("$100.00");
+  expect(match.textContent).toContain("−$19.50");
+  save();
+  expect(savedBody(p)).toMatchObject({
+    method: "POST",
+    path: "/api/entities/entity/savings-accounts/movements",
+    body: { kind: "reconciliation", goal_id: "goal-u", known_amount: "30.50", date: "2026-10-17" },
+  });
+});

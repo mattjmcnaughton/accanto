@@ -403,3 +403,15 @@
     flex-basis: 100%;
   }
 }
+.sv-match {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+}
+.sv-match dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
