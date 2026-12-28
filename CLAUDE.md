@@ -74,10 +74,8 @@ tests/
   and MCP. Build writes with `_write(...)` and a `build` function so the
   Entity's Agent mode decides whether they run or become pending changes. Leave
   a concept browser-only only for credentials, access control, sign-in or the
-  Agent mode itself, with the reason in the TDD.
-  `tests/unit/test_tool_catalog.py` fails for an API resource that is in neither
-  `AGENT_TOOLS` nor `BROWSER_ONLY`; list the new tools there, and update
-  `CATALOG_NAMES` and the MCP `INSTRUCTIONS` when the concept needs guidance.
+  Agent mode itself, with the reason in the TDD. Update the MCP `INSTRUCTIONS`
+  in `mcp_server.py` when the concept needs guidance.
 - **Field names** for a reference are named after the specific record (`fixed_cost_id`, `investment_id`, `funding_goal_id`), never a generic name shared by several record types or one field carrying two meanings. An entry's assignment and its funding origin are separate fields.
 - **DTOs** are Pydantic models for API I/O, always separate from DB models.
 - **Frontend** is composed into `src/accanto/web/frontend/` using the `frontend-react` template.
