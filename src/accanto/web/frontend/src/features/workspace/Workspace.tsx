@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type BrowserSession, readSession } from "../../lib/api";
 import { addMonths, daysInMonth, fmtMonth } from "../../lib/format";
@@ -504,7 +504,9 @@ export function Workspace({
   };
   const keys = useRef(onKey);
   keys.current = onKey;
-  useEffect(() => {
+  // Attached in the commit that shows the workspace: a passive effect can run after the first
+  // paint, and a shortcut pressed in between would do nothing.
+  useLayoutEffect(() => {
     const listener = (event: KeyboardEvent) => keys.current(event);
     document.addEventListener("keydown", listener);
     return () => document.removeEventListener("keydown", listener);

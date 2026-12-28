@@ -1,12 +1,13 @@
 """Browser sign-in, metadata and logout with no provider tokens in responses."""
 
-from typing import Annotated, Literal
+from typing import Annotated
 
 import logfire
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from accanto.dtos.bug_reports import Screen
 from accanto.routers.authentication import SESSION_COOKIE, BrowserToken, Session, Token
 from accanto.services.access import AuthenticatedActor, RejectionError, revoke_session
 from accanto.services.browser_auth import (
@@ -137,24 +138,7 @@ Milliseconds = Annotated[int, Field(strict=True, ge=0, le=86_400_000)]
 
 
 class ScreenTiming(BaseModel):
-    screen: Literal[
-        "home",
-        "activity",
-        "inbox",
-        "review",
-        "plans",
-        "routines",
-        "schedules",
-        "alerts",
-        "projections",
-        "savings",
-        "wishlist",
-        "investments",
-        "giving",
-        "loans",
-        "settings",
-        "more",
-    ]
+    screen: Screen
     cold: bool = Field(strict=True)
     shell_ms: Milliseconds
     inbox_ms: Milliseconds

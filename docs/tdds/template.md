@@ -31,11 +31,7 @@ Describe the smallest suitable domain functions/objects, service operations,
 persistence records/relationships, and API/UI changes. For a data model change,
 cover every interface: migration, domain and services, API and `docs/api.md`,
 agent tool catalog and MCP, UI, and CONTEXT.md; record any interface left out
-and why (constitution §2). For every new concept or workflow, name its agent
-tools: a read tool and one tool per owner action, added to the catalog that
-serves both the in-app agent and MCP, with writes under the Agent mode. A
-concept stays browser-only only for credentials, access control, sign-in or the
-Agent mode; say why here. Identify stored facts
+and why (constitution §2). Identify stored facts
 versus derived values and historical snapshots. Specify relevant money rounding,
 financial dates, and same-day ordering. Use existing structure and dependencies.
 No generic rules engine or event infrastructure is implied by this template.
@@ -65,12 +61,7 @@ reductions and their concrete limitations; avoid speculative infrastructure.
 
 Describe any migration, compatibility, rollout, and recovery work actually needed.
 Preserve saved financial history and inputs. State acceptance criteria and any
-remaining implementation or verification gaps. The acceptance criteria always
-include:
-
-- [ ] Agents can read the concept and take each owner action through catalog
-  tools, in the in-app agent and over MCP, with writes following the Agent mode
-  (or the browser-only reason is recorded above).
+remaining implementation or verification gaps.
 
 ## Open decisions
 

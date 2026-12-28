@@ -13,12 +13,15 @@ from accanto.dtos.monthly import Input
 
 Kind = Literal["bug", "idea", "fix"]
 Status = Literal["open", "done", "wont_do"]
+# Every routed screen: SCREENS in the frontend's Workspace.tsx. Screen timing
+# shares it; tests/unit/test_screens.py fails when the two lists drift.
 Screen = Literal[
     "home",
     "activity",
     "inbox",
     "review",
     "plans",
+    "system",
     "routines",
     "schedules",
     "alerts",
