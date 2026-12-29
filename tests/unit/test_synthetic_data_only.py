@@ -22,8 +22,14 @@ FORBIDDEN_SUFFIXES = {
 FORBIDDEN_NAMES = re.compile(r"accanto-prototype-.*\.json|accanto-recovery\.json")
 # Screenshots are reviewed synthetic captures kept in one place. App icons are
 # rendered from public/icons/icon.svg by scripts/render_icons.mjs, never captured.
+# The landing page's screen tour is derived from docs/screenshots/ by
+# scripts/render_landing_shots.sh.
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
-IMAGE_DIRS = ("docs/screenshots/", "src/accanto/web/frontend/public/icons/")
+IMAGE_DIRS = (
+    "docs/screenshots/",
+    "src/accanto/web/frontend/public/icons/",
+    "src/accanto/web/frontend/public/screenshots/",
+)
 
 EMAIL = re.compile(
     r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})"

@@ -11,8 +11,13 @@ fixtures when a screen changes. Never capture them from a real workspace.
 Desktop captures are 1280 × 800 and phone captures 390 × 844, both at 2x, with
 metadata stripped and colors reduced to 256.
 
+The landing captures show the signed-out page, whose numbers are all invented.
+The landing page's own screen tour is derived from the Home, Transactions inbox and
+Review captures by `scripts/render_landing_shots.sh`; rerun it after retaking those.
+
 | Screen | Light | Dark | 390 px |
 | --- | --- | --- | --- |
+| Landing (signed out) | [light](landing-light.png) | [dark](landing-dark.png) | [390 px](landing-phone.png) |
 | Home | [light](home-light.png) | [dark](home-dark.png) | [390 px](home-phone.png) |
 | Activity | [light](activity-light.png) | [dark](activity-dark.png) | [390 px](activity-phone.png) |
 | Transactions inbox | [light](inbox-light.png) | [dark](inbox-dark.png) | [390 px](inbox-phone.png) |
