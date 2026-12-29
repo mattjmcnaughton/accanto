@@ -153,6 +153,32 @@
   font-weight: 650;
   letter-spacing: -0.02em;
 }
+.ld-tour-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ld-shot {
+  margin: 0;
+  overflow: hidden;
+  box-shadow: var(--pop);
+}
+.ld-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+}
+.ld-shot figcaption {
+  padding: 14px 18px;
+  font-size: 15px;
+  color: var(--ink2);
+}
+.ld-shot figcaption b {
+  color: var(--ink);
+}
 .ld-feats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

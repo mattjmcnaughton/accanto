@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Landing } from "./Landing";
@@ -58,4 +59,24 @@ it("tells a refused person their email is not listed and offers another sign-in"
   expect(screen.getByRole("link", { name: "Use another email" }).getAttribute("href")).toBe(
     "/api/auth/login?tz=UTC",
   );
+});
+
+it("tours each screen in the visitor's theme, from images that ship in public/", () => {
+  render(<Landing signInHref="/api/auth/login" />);
+  const tour = screen.getByRole("region", { name: "See it in action" });
+  for (const name of ["Inbox", "Review", "Home"]) {
+    fireEvent.click(within(tour).getByRole("button", { name }));
+    expect(within(tour).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+    const img = within(tour).getByRole("img", {
+      name: `Accanto's ${name} screen with example data`,
+    });
+    const dark = tour.querySelector("source")?.getAttribute("srcset");
+    const key = name.toLowerCase();
+    expect([img.getAttribute("src"), dark]).toEqual([
+      `/screenshots/${key}-light.webp`,
+      `/screenshots/${key}-dark.webp`,
+    ]);
+    for (const path of [img.getAttribute("src"), dark])
+      expect(existsSync(`public${path}`)).toBe(true);
+  }
 });

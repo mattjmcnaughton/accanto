@@ -19,6 +19,74 @@ const versus: [string, string][] = [
   ["A closed app", "Connect Claude, ChatGPT or any MCP client"],
 ];
 
+// Derived from the synthetic captures in docs/screenshots by scripts/render_landing_shots.sh.
+const screens = [
+  {
+    key: "home",
+    name: "Home",
+    title: "See what needs you",
+    caption: "Routines that are due, spending past its plan and what's left to spend freely.",
+  },
+  {
+    key: "inbox",
+    name: "Inbox",
+    title: "Approve, don't sort",
+    caption: "Bank transactions wait in the inbox. Accept the agent's proposals with one key.",
+  },
+  {
+    key: "review",
+    name: "Review",
+    title: "Close the month with confidence",
+    caption: "Compare each month with the Plan you chose and record what's still to come.",
+  },
+] as const;
+
+/** The real app, in the visitor's light or dark theme. */
+function Tour() {
+  const [shown, setShown] = useState<(typeof screens)[number]["key"]>("home");
+  const screen = screens.find((s) => s.key === shown) ?? screens[0];
+  return (
+    <section className="ld-sec" aria-labelledby="ld-tour">
+      <div className="ld-tour-head">
+        <h2 className="ld-h2" id="ld-tour">
+          See it in action
+        </h2>
+        {/* biome-ignore lint/a11y/useSemanticElements: The kit's segmented control is a button group. */}
+        <div className="seg-control" role="group" aria-label="Screen">
+          {screens.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              aria-pressed={s.key === shown}
+              onClick={() => setShown(s.key)}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <figure className="card ld-shot">
+        <picture>
+          <source
+            media="(prefers-color-scheme: dark)"
+            srcSet={`/screenshots/${screen.key}-dark.webp`}
+          />
+          <img
+            src={`/screenshots/${screen.key}-light.webp`}
+            alt={`Accanto's ${screen.name} screen with example data`}
+            width={1600}
+            height={1000}
+            loading="lazy"
+          />
+        </picture>
+        <figcaption>
+          <b>{screen.title}.</b> {screen.caption}
+        </figcaption>
+      </figure>
+    </section>
+  );
+}
+
 /** Closed beta: anyone may leave an email. The answer never says whether it was already listed. */
 function RequestForm({ autoFocus }: { autoFocus?: boolean }) {
   const id = useId();
@@ -175,6 +243,8 @@ export function Landing({
           </div>
           <Chat />
         </section>
+
+        <Tour />
 
         <section className="ld-sec" aria-labelledby="ld-ask">
           <h2 className="ld-h2" id="ld-ask">

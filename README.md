@@ -7,6 +7,12 @@ experiences, saving and financial independence.
 
 Plan where each month's money goes, record where it went, and review the difference.
 
+**Accanto is in closed beta. [Request access at accanto.mattjmcnaughton.com](https://accanto.mattjmcnaughton.com/)**:
+leave your email and we'll be in touch when a spot opens. Already in?
+[Sign in](https://accanto.mattjmcnaughton.com/) from the same page.
+
+[![The Accanto landing page: "Budgeting, done for you. Decided by you." with the Request access form](docs/screenshots/landing-light.png)](https://accanto.mattjmcnaughton.com/)
+
 - **Plan** each month: income, fixed costs, guilt-free spending, saving, investing
   and giving. Click an amount to change it. Saved versions never change, so you can
   compare them.
@@ -55,9 +61,10 @@ to the dark theme and the phone width.
 
 ## Status
 
-A personal alpha in USD only, with no public sign-up. An owner can share a workspace
-(an Entity) with someone else from Settings → **Shared with**. A new person is let
-in by the operator adding their email to the allowed list; their first sign-in
+A closed beta in USD only, with no public sign-up. An owner can share a workspace
+(an Entity) with someone else from Settings → **Shared with**. Anyone can request
+access on the landing page; the operator lets a new person in by adding their email
+to the allowed list, and their first sign-in
 creates their account and their own Entity, as
 [Box operations](docs/technical/box-operations.md#adding-a-new-person) describes.
 The owner can delete an Entity from Settings. It runs on an Amp Box. The
